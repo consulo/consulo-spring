@@ -8,21 +8,22 @@ import com.intellij.aop.AopPointcut;
 import com.intellij.aop.LocalAopModel;
 import com.intellij.aop.jam.AopConstants;
 import com.intellij.aop.jam.AopPointcutImpl;
+import com.intellij.java.language.psi.*;
 import com.intellij.openapi.fileTypes.StdFileTypes;
 import com.intellij.testFramework.LiteFixture;
 import com.intellij.testFramework.builders.JavaModuleFixtureBuilder;
 import com.intellij.testFramework.fixtures.JavaCodeInsightFixtureTestCase;
-import consulo.application.util.function.Processor;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiFileFactory;
 import consulo.virtualFileSystem.fileType.FileType;
-import org.jetbrains.annotations.NonNls;
-import jakarta.annotation.Nullable;
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * @author peter
@@ -65,8 +66,8 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
       "@" + AopConstants.POINTCUT_ANNO + "(\"execution(void foo(*))\") void pointcut();" + //11
       "@" + AopConstants.POINTCUT_ANNO + "(\"args(..,arg,..)\") public void paramPointcut(Object arg);" + //12
       "}");
-    createAopPoincut(psiClass.findMethodsByName("pointcut", false)[0]);
-    createAopPoincut(psiClass.findMethodsByName("paramPointcut", false)[0]);
+    createAopPointcut(psiClass.findMethodsByName("pointcut", false)[0]);
+    createAopPointcut(psiClass.findMethodsByName("paramPointcut", false)[0]);
     myAopModel = new MockAopModel(new AllAdvisedElementsSearcher(PointcutAcceptTest.this.getPsiManager())) {
       public List<? extends AopPointcut> getPointcuts() {
         return Collections.emptyList();
@@ -80,7 +81,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     moduleBuilder.setMockJdkLevel(JavaModuleFixtureBuilder.MockJdkLevel.jdk15);
   }
 
-  private void createAopPoincut(final PsiMethod method) {
+  private void createAopPointcut(final PsiMethod method) {
     new AopPointcutImpl() {
       @Nonnull
       @Override
@@ -89,6 +90,8 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
       }
 
       @Nullable
+      @Override
+      @RequiredReadAction
       protected PsiPointcutExpression getPointcutExpression(@Nullable PsiAnnotationMemberValue value) {
         PsiPointcutExpression expression = parsePointcutExpression((String)((PsiLiteralExpression)value).getValue());
         expression.getContainingFile().setAopModel(new LocalAopModel(null, method, new AllAdvisedElementsSearcher(getPsiManager())));
@@ -97,6 +100,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     };
   }
 
+  @RequiredReadAction
   public void testTypeReference() throws Throwable {
     AopReferenceHolder pattern = parseTypeExpression(CommonClassNames.JAVA_LANG_OBJECT);
     PsiClassType object = getJavaFacade().getElementFactory().createTypeByFQClassName(CommonClassNames.JAVA_LANG_OBJECT);
@@ -136,6 +140,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     return JavaPsiFacade.getInstance(getProject());
   }
 
+  @RequiredReadAction
   public void testArrays() throws Throwable {
     PsiType string = getJavaFacade().getElementFactory().createTypeFromText("String", null);
     PsiType stringArray = getJavaFacade().getElementFactory().createTypeFromText("String[]", null);
@@ -154,6 +159,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     assertEquals(PointcutMatchDegree.TRUE, pattern.accepts(stringArray));
   }
 
+  @RequiredReadAction
   public void testArgsArray() throws Throwable {
     assertEquals(PointcutMatchDegree.TRUE, parsePointcutExpression("args(Object[])").acceptsSubject(new PointcutContext(), parseMethod("void a(String[] ss) {}")));
   }
@@ -166,6 +172,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     return ((PsiJavaFile)createLightFile(StdFileTypes.JAVA, text)).getClasses()[0];
   }
 
+  @RequiredReadAction
   public void testSubtypes() throws Throwable {
     PsiClass xObjectClass = myFixture.addClass("public class XObject { void foo() {}; }");
     PsiClass stringClass = myFixture.addClass("public class XString extends XObject { void foo(); }");
@@ -187,6 +194,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     assertEquals(PointcutMatchDegree.FALSE, expression.acceptsSubject(new PointcutContext(), nonObjectClass.getMethods()[0]));
   }
 
+  @RequiredReadAction
   private AopReferenceHolder parseTypeExpression(String type) {
     AopPointcutExpressionFile file =
       (AopPointcutExpressionFile)createLightFile(AopPointcutExpressionFileType.INSTANCE, "execution(* *(" + type + "))");
@@ -195,7 +203,8 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     assertEquals(type, type1.getText());
     LiteFixture.setContext(file, parseClass( "class Foo {}"));
     file.setAopModel(new LocalAopModel(new AopAdvisedElementsSearcher(getPsiManager()) {
-      public boolean process(Processor<PsiClass> processor) {
+      @Override
+      public boolean test(Predicate<PsiClass> processor) {
         throw new UnsupportedOperationException("Method doProcess is not yet implemented");
       }
     }));
@@ -206,6 +215,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     return PsiFileFactory.getInstance(getProject()).createFileFromText("a.b", fileType, s);
   }
 
+  @RequiredReadAction
   public void testThrows() throws Throwable {
     assertThrows("*", 8, 9, 10);
     assertThrows("java.lang.*", 8, 9, 10);
@@ -220,6 +230,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     assertThrows("java.util.*, *", 9, 10);
   }
 
+  @RequiredReadAction
   public void testExecution() throws Throwable {
     assertExecution("public void java.util..foo()");
     assertExecution("public void java.util.YObject.foo()");
@@ -255,6 +266,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     assertExecution("int[] java.lang.YObject.*(..,long,..) throws java.util.*, *", 10);
   }
 
+  @RequiredReadAction
   public void testAnnotations() throws Throwable {
     assertExecution("@annos.FooAnno * *(..)", 4, 5);
     assertExecution("@annos.FooAnno !@annos.BarAnno * *(..)", 4);
@@ -266,6 +278,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     assertExecution("(@(annos.FooAnno || *) *) java.lang.YObject.*(..)", 4, 5, 6);
   }
 
+  @RequiredReadAction
   public void testAnnotationsInheritance() throws Throwable {
     myFixture.addClass("public @interface Anno {}");
     myFixture.addClass("@" + CommonClassNames.JAVA_LANG_ANNOTATION_INHERITED + " public @interface InheritedAnno {}");
@@ -293,11 +306,13 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     assertSuitableMethods(parsePointcutExpression("@args(Anno)"), aClass, 1);
   }
 
+  @RequiredReadAction
   public void testReference() throws Throwable {
     assertSuitableMethods("pointcut()", 1, 2);
     assertSuitableMethods("!pointcut()", 0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
   }
 
+  @RequiredReadAction
   public void testArgs() throws Throwable {
     assertArgs("", 0, 11);
     assertArgs("..", 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
@@ -319,6 +334,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     assertArgs("..,java.lang.Long,..", 7, 8, 9, 10);
   }
 
+  @RequiredReadAction
   public void testArgsWithParamaters() throws Throwable {
     PsiPointcutExpression expression = parsePointcutExpression("args(bar)");
     LiteFixture.setContext(expression.getContainingFile(), parseClass( "class Foo {}"));
@@ -335,32 +351,39 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     assertSuitableMethods(expression, 3, 4, 5, 6, 7, 8, 9, 10);
   }
 
+  @RequiredReadAction
   public void testComposites() throws Throwable {
     assertSuitableMethods("args(..) && args(..,int)", 1, 2);
     assertSuitableMethods("args(*, String) || args(..,int)", 1, 2, 3, 4, 5, 6);
     assertSuitableMethods("(args(*, String)) or !(args(..,String))", 0, 1, 2, 3, 4, 5, 6, 11, 12);
   }
 
-  private void assertThrows(@NonNls String text, int... acceptedMethods) {
+  @RequiredReadAction
+  private void assertThrows(String text, int... acceptedMethods) {
     assertSuitableMethods("execution(* *(..) throws " + text + ")", acceptedMethods);
   }
 
-  private void assertExecution(@NonNls String text, int... acceptedMethods) {
+  @RequiredReadAction
+  private void assertExecution(String text, int... acceptedMethods) {
     assertSuitableMethods("execution(" + text + ")", acceptedMethods);
   }
 
-  private void assertArgs(@NonNls String text, int... acceptedMethods) {
+  @RequiredReadAction
+  private void assertArgs(String text, int... acceptedMethods) {
     assertSuitableMethods("args(" + text + ")", acceptedMethods);
   }
 
-  private void assertSuitableMethods(@NonNls String text, int... acceptedMethods) {
+  @RequiredReadAction
+  private void assertSuitableMethods(String text, int... acceptedMethods) {
     assertSuitableMethods(parsePointcutExpression(text), acceptedMethods);
   }
 
+  @RequiredReadAction
   public void testAtAnnotation() throws Throwable {
     assertSuitableMethods("@annotation(" + CommonClassNames.JAVA_LANG_DEPRECATED + ")", 10);
   }
 
+  @RequiredReadAction
   public void testAtArgs() throws Throwable {
     myFixture.addClass("public @interface Anno {}");
     myFixture.addClass("public @Anno class Foo {}");
@@ -380,6 +403,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     assertEquals(PointcutMatchDegree.TRUE, expression.acceptsSubject(new PointcutContext(), parseMethod("void method(Zoo b) {}")));
   }
 
+  @RequiredReadAction
   public void testAtArgsInherited() throws Throwable {
     myFixture.addClass("public @" + CommonClassNames.JAVA_LANG_ANNOTATION_INHERITED + " @interface Anno {}");
     myFixture.addClass("public @Anno class Foo {}");
@@ -399,6 +423,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     assertEquals(PointcutMatchDegree.TRUE, expression.acceptsSubject(new PointcutContext(), parseMethod("void method(Zoo b) {}")));
   }
 
+  @RequiredReadAction
   public void testAtTargetThisWithin() throws Throwable {
     myFixture.addClass("public @interface Anno {}");
     myFixture.addClass("public @Anno class Bar {}");
@@ -407,6 +432,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     assertAtTargetThisWithin("class Foo extends Bar { void foo() {}; }", PointcutMatchDegree.FALSE, PointcutMatchDegree.FALSE);
   }
 
+  @RequiredReadAction
   public void testAtTargetThisWithinInherited() throws Throwable {
     myFixture.addClass("@" + CommonClassNames.JAVA_LANG_ANNOTATION_INHERITED + " public @interface Anno {}");
     myFixture.addClass("public @Anno class Bar {}");
@@ -419,7 +445,8 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     assertAtTargetThisWithin("class Foo implements Goo { void foo() {}; }", PointcutMatchDegree.FALSE, PointcutMatchDegree.FALSE);
   }
 
-  private void assertAtTargetThisWithin(@NonNls String classText, PointcutMatchDegree targetWithin, PointcutMatchDegree _this) {
+  @RequiredReadAction
+  private void assertAtTargetThisWithin(String classText, PointcutMatchDegree targetWithin, PointcutMatchDegree _this) {
     assertEquals(targetWithin, parsePointcutExpression("@target(Anno)").acceptsSubject(new PointcutContext(), parseClass(
        classText).getMethods()[0]));
     assertEquals(targetWithin, parsePointcutExpression("@within(Anno)").acceptsSubject(new PointcutContext(), parseClass(
@@ -428,6 +455,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
        classText).getMethods()[0]));
   }
 
+  @RequiredReadAction
   public void testTargetThisWithin() throws Throwable {
     assertTargetThisWithin("*", parseClass("public class A { public void foo() {} }"), PointcutMatchDegree.FALSE, PointcutMatchDegree.FALSE, PointcutMatchDegree.TRUE);
     assertTargetThisWithin("java.*", parseClass("package java; public class A {public void foo() {}}"), PointcutMatchDegree.FALSE, PointcutMatchDegree.FALSE, PointcutMatchDegree.TRUE);
@@ -450,13 +478,15 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     PsiClass clazz = myFixture.addClass("package java; public class A {public void foo() {}}");
     PsiPointcutExpression expression = parsePointcutExpression("target(x)");
     expression.getContainingFile().setAopModel(new LocalAopModel(null, parseMethod("public void foo(java.A x) {}"), new AopAdvisedElementsSearcher(getPsiManager()) {
-      public boolean process(Processor<PsiClass> processor) {
+      @Override
+      public boolean test(Predicate<PsiClass> processor) {
         throw new UnsupportedOperationException("Method doProcess is not yet implemented in " + getClass().getName());
       }
     }));
     assertEquals(PointcutMatchDegree.TRUE, expression.acceptsSubject(new PointcutContext(expression), clazz.getMethods()[0]));
   }
 
+  @RequiredReadAction
   private void assertTargetThisWithin(String pattern, PsiClass psiClass, PointcutMatchDegree target, PointcutMatchDegree _this, PointcutMatchDegree within) {
     assertEquals(target, parsePointcutExpression("target(" + pattern + ")").acceptsSubject(new PointcutContext(), psiClass.getMethods()[0]));
     assertEquals(_this, parsePointcutExpression("this(" + pattern + ")").acceptsSubject(new PointcutContext(), psiClass.getMethods()[0]));
@@ -469,7 +499,7 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
 
   private static void assertSuitableMethods(PsiPointcutExpression expression, PsiClass aClass, int... acceptedMethods) {
     PsiMethod[] methods = aClass.getMethods();
-    List<PsiMethod> actual = new ArrayList<PsiMethod>();
+    List<PsiMethod> actual = new ArrayList<>();
     for (PsiMethod psiMethod : methods) {
       if (expression.acceptsSubject(new PointcutContext(expression), psiMethod) == PointcutMatchDegree.TRUE) {
         actual.add(psiMethod);
@@ -482,7 +512,8 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     assertOrderedEquals(actual, expected);
   }
 
-  private PsiPointcutExpression parsePointcutExpression(@NonNls String text) {
+  @RequiredReadAction
+  private PsiPointcutExpression parsePointcutExpression(String text) {
     AopPointcutExpressionFile file = (AopPointcutExpressionFile)createLightFile(AopPointcutExpressionFileType.INSTANCE, text);
     PsiPointcutExpression expression = file.getPointcutExpression();
     PsiClass objectClass = getJavaFacade().findClass("java.lang.YObject");
@@ -490,5 +521,4 @@ public class PointcutAcceptTest extends JavaCodeInsightFixtureTestCase {
     file.setAopModel(myAopModel);
     return expression;
   }
-
 }

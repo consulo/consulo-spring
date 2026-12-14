@@ -35,12 +35,11 @@ import consulo.util.dataholder.Key;
 import consulo.util.lang.Couple;
 import consulo.util.lang.Pair;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.Condition;
-import consulo.xml.language.psi.XmlElement;
 import consulo.xml.dom.DomElement;
 import consulo.xml.dom.DomUtil;
 import consulo.xml.dom.GenericAttributeValue;
 import consulo.xml.dom.GenericDomValue;
+import consulo.xml.language.psi.XmlElement;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -62,7 +61,7 @@ public class PlaceholderUtils {
     private static final String PROPERTIES_PROPERTY_NAME = "properties";
     private static final String PROPERTIES_ARRAY_PROPERTY_NAME = "propertiesArray";
 
-    private static final Key<CachedValue<Pair<String, String>>> PLACEHOLDER_PREFIX_SUFFIX = Key.create("PLACEHOLDER_PREFIX_SUFFIX");
+    private static final Key<CachedValue<Couple<String>>> PLACEHOLDER_PREFIX_SUFFIX = Key.create("PLACEHOLDER_PREFIX_SUFFIX");
 
     private PlaceholderUtils() {
     }
@@ -86,8 +85,9 @@ public class PlaceholderUtils {
         return configurers == null ? Collections.<SpringBaseBeanPointer>emptyList() : configurers;
     }
 
+    @RequiredReadAction
     public static List<PropertiesFile> getResources(CommonSpringBean configurerBean) {
-        List<PropertiesFile> resources = new ArrayList<PropertiesFile>();
+        List<PropertiesFile> resources = new ArrayList<>();
         List<Pair<String, PsiElement>> locations = getLocations(configurerBean);
 
         boolean hasNotResolvedLocations = false;
@@ -115,23 +115,25 @@ public class PlaceholderUtils {
     }
 
     @Nullable
+    @RequiredReadAction
     private static Set<PropertiesFile> getPropertiesFile(Pair<String, PsiElement> location) {
-        return ResourceResolverUtils
-            .addResourceFilesFrom(location.second, location.first, ",", new HashSet<PropertiesFile>(), new Condition<PsiFileSystemItem>() {
-                @Override
-                public boolean value(PsiFileSystemItem item) {
-                    return item instanceof PropertiesFile;
-                }
-            });
+        return ResourceResolverUtils.addResourceFilesFrom(
+            location.second,
+            location.first,
+            ",",
+            new HashSet<PropertiesFile>(),
+            item -> item instanceof PropertiesFile
+        );
     }
 
+    @RequiredReadAction
     private static List<Pair<String, PsiElement>> getLocations(CommonSpringBean configurerBean) {
-        List<Pair<String, PsiElement>> locations = new ArrayList<Pair<String, PsiElement>>();
+        List<Pair<String, PsiElement>> locations = new ArrayList<>();
 
-        if (configurerBean instanceof PropertyPlaceholder) {
-            GenericAttributeValue<String> location = ((PropertyPlaceholder) configurerBean).getLocation();
+        if (configurerBean instanceof PropertyPlaceholder propertyPlaceholder) {
+            GenericAttributeValue<String> location = propertyPlaceholder.getLocation();
             if (!StringUtil.isEmptyOrSpaces(location.getStringValue())) {
-                locations.add(new Pair<String, PsiElement>(location.getStringValue(), location.getXmlElement()));
+                locations.add(new Pair<>(location.getStringValue(), location.getXmlElement()));
             }
         }
         else {
@@ -153,13 +155,13 @@ public class PlaceholderUtils {
 
                     for (SpringValue value : list.getValues()) {
                         if (!StringUtil.isEmptyOrSpaces(value.getStringValue())) {
-                            locations.add(new Pair<String, PsiElement>(value.getStringValue(), value.getXmlElement()));
+                            locations.add(new Pair<>(value.getStringValue(), value.getXmlElement()));
                         }
                     }
                     ListOrSet set = ((SpringProperty) locationsProperty).getSet();
                     for (SpringValue value : set.getValues()) {
                         if (!StringUtil.isEmptyOrSpaces(value.getStringValue())) {
-                            locations.add(new Pair<String, PsiElement>(value.getStringValue(), value.getXmlElement()));
+                            locations.add(new Pair<>(value.getStringValue(), value.getXmlElement()));
                         }
                     }
                 }
@@ -203,7 +205,7 @@ public class PlaceholderUtils {
             GenericDomValue<String> location = getLocationDomElementValue(springBean);
 
             if (location != null && !StringUtil.isEmptyOrSpaces(location.getStringValue())) {
-                locations.add(new Pair<String, PsiElement>(location.getStringValue(), DomUtil.getValueElement(location)));
+                locations.add(new Pair<>(location.getStringValue(), DomUtil.getValueElement(location)));
             }
         }
     }
@@ -241,9 +243,8 @@ public class PlaceholderUtils {
 
     public static boolean isPlaceholder(String stringValue, List<SpringBaseBeanPointer> configurers) {
         for (SpringBaseBeanPointer configurer : configurers) {
-            CommonSpringBean bean = configurer.getSpringBean();
-            if (bean instanceof DomSpringBean) {
-                Pair<String, String> prefixAndSuffix = getPlaceholderPrefixAndSuffix((DomSpringBean) bean);
+            if (configurer.getSpringBean() instanceof DomSpringBean springBean) {
+                Couple<String> prefixAndSuffix = getPlaceholderPrefixAndSuffix(springBean);
                 int prefixPos = stringValue.indexOf(prefixAndSuffix.first);
                 if (prefixPos >= 0 && prefixPos < stringValue.indexOf(prefixAndSuffix.second)) {
                     return true;
@@ -253,8 +254,8 @@ public class PlaceholderUtils {
         return false;
     }
 
-    public static Pair<String, String> getPlaceholderPrefixAndSuffix(DomSpringBean placeholderBean) {
-        CachedValue<Pair<String, String>> cachedValue = placeholderBean.getUserData(PLACEHOLDER_PREFIX_SUFFIX);
+    public static Couple<String> getPlaceholderPrefixAndSuffix(DomSpringBean placeholderBean) {
+        CachedValue<Couple<String>> cachedValue = placeholderBean.getUserData(PLACEHOLDER_PREFIX_SUFFIX);
         if (cachedValue == null) {
             cachedValue = CachedValuesManager.getManager(placeholderBean.getPsiManager().getProject()).createCachedValue(
                 () -> new CachedValueProvider.Result<>(
@@ -268,7 +269,7 @@ public class PlaceholderUtils {
         return cachedValue.getValue();
     }
 
-    public static Pair<String, String> getPlaceholderPrefixAndSuffixInner(DomSpringBean placeholderBean) {
+    public static Couple<String> getPlaceholderPrefixAndSuffixInner(DomSpringBean placeholderBean) {
         String prefix = DEFAULT_PLACEHOLDER_PREFIX;
         String suffix = DEFAULT_PLACEHOLDER_SUFFIX;
 
@@ -290,10 +291,11 @@ public class PlaceholderUtils {
             }
         }
 
-        return new Pair<String, String>(prefix, suffix);
+        return Couple.of(prefix, suffix);
     }
 
     @Nonnull
+    @RequiredReadAction
     public static PsiReference[] createPlaceholderPropertiesReferences(GenericDomValue genericDomValue) {
         Map<TextRange, Info> textRanges = getTextRanges(genericDomValue);
         if (textRanges.isEmpty()) {
@@ -301,7 +303,7 @@ public class PlaceholderUtils {
         }
 
         XmlElement valueElement = DomUtil.getValueElement(genericDomValue);
-        List<PsiReference> references = new ArrayList<PsiReference>();
+        List<PsiReference> references = new ArrayList<>();
         for (TextRange textRange : textRanges.keySet()) {
             Info info = textRanges.get(textRange);
             references.add(createPropertyReference(valueElement, textRange, info.text, info.placeholders));
@@ -316,6 +318,7 @@ public class PlaceholderUtils {
         return new PlaceholderPropertyReference(element, textRange, value, placeholders);
     }
 
+    @RequiredReadAction
     private static Map<TextRange, Info> getTextRanges(GenericDomValue domValue) {
         List<SpringBaseBeanPointer> configurerBeans = getPlaceholderConfigurerBeans(domValue);
         if (configurerBeans.size() > 0) {
@@ -325,8 +328,9 @@ public class PlaceholderUtils {
         return Collections.emptyMap();
     }
 
+    @RequiredReadAction
     private static Map<TextRange, Info> getTextRanges(List<SpringBaseBeanPointer> configurers, PsiElement element) {
-        Map<TextRange, Info> textRanges = new HashMap<TextRange, Info>();
+        Map<TextRange, Info> textRanges = new HashMap<>();
         for (SpringBaseBeanPointer configurer : configurers) {
             CommonSpringBean bean = configurer.getSpringBean();
             if (!(bean instanceof DomSpringBean)) {
@@ -334,7 +338,7 @@ public class PlaceholderUtils {
             }
 
             String text = element.getText();
-            Pair<String, String> prefixAndSuffix = getPlaceholderPrefixAndSuffix((DomSpringBean) bean);
+            Couple<String> prefixAndSuffix = getPlaceholderPrefixAndSuffix((DomSpringBean) bean);
             int prefixIndex = text.indexOf(prefixAndSuffix.first);
             int suffixIndex = text.indexOf(prefixAndSuffix.second);
             while (prefixIndex >= 0 && prefixIndex < suffixIndex) {
@@ -343,7 +347,7 @@ public class PlaceholderUtils {
 
                 TextRange textRange = TextRange.from(offset, length);
                 List<SpringBaseBeanPointer> placeholders =
-                    textRanges.get(textRange) != null ? textRanges.get(textRange).placeholders : new ArrayList<SpringBaseBeanPointer>();
+                    textRanges.get(textRange) != null ? textRanges.get(textRange).placeholders : new ArrayList<>();
                 placeholders.add(configurer);
 
                 textRanges.put(textRange, new Info(text.substring(offset, offset + length), placeholders,
@@ -396,8 +400,9 @@ public class PlaceholderUtils {
         }
 
         @Override
+        @RequiredReadAction
         public Object[] getVariants() {
-            Set<Object> variants = new HashSet<Object>();
+            Set<Object> variants = new HashSet<>();
             for (SpringBaseBeanPointer placeholder : myPlaceholders) {
                 for (PropertiesFile propertiesFile : getResources(placeholder.getSpringBean())) {
                     addVariantsFromFile(propertiesFile, variants);
@@ -407,15 +412,15 @@ public class PlaceholderUtils {
             for (SpringBaseBeanPointer placeholder : myPlaceholders) {
                 CommonSpringBean placeholderBean = placeholder.getSpringBean();
                 SpringPropertyDefinition propertyDefinition = SpringUtils.findPropertyByName(placeholderBean, "properties");
-                if (propertyDefinition instanceof SpringProperty) {
-                    for (Prop prop : ((SpringProperty) propertyDefinition).getProps().getProps()) {
+                if (propertyDefinition instanceof SpringProperty springProperty) {
+                    for (Prop prop : springProperty.getProps().getProps()) {
                         String keyValue = prop.getKey().getStringValue();
                         if (!StringUtil.isEmptyOrSpaces(keyValue)) {
                             variants.add(keyValue);
                         }
                     }
 
-                    for (Object str : getValueProperties((SpringProperty) propertyDefinition).keySet()) {
+                    for (Object str : getValueProperties(springProperty).keySet()) {
                         if (!StringUtil.isEmptyOrSpaces((String) str)) {
                             variants.add(str);
                         }
@@ -442,8 +447,9 @@ public class PlaceholderUtils {
 
         @Override
         @Nonnull
+        @RequiredReadAction
         public ResolveResult[] multiResolve(boolean incompleteCode) {
-            Set<IProperty> properties = new HashSet<IProperty>();
+            Set<IProperty> properties = new HashSet<>();
             for (SpringBaseBeanPointer placeholder : myPlaceholders) {
                 for (PropertiesFile resource : getResources(placeholder.getSpringBean())) {
                     properties.addAll(resource.findPropertiesByKey(myKey));
@@ -471,31 +477,32 @@ public class PlaceholderUtils {
         @Nonnull
         private static Set<DomElement> getPlaceholderConfigurerProperties(@Nonnull String key,
                                                                           List<SpringBaseBeanPointer> placeholders) {
-            Set<DomElement> proprs = new HashSet<DomElement>();
+            Set<DomElement> props = new HashSet<>();
             for (SpringBaseBeanPointer placeholder : placeholders) {
                 CommonSpringBean placeholderBean = placeholder.getSpringBean();
                 SpringPropertyDefinition propertyDefinition = SpringUtils.findPropertyByName(placeholderBean, "properties");
                 if (propertyDefinition instanceof SpringProperty) {
                     for (Prop prop : ((SpringProperty) propertyDefinition).getProps().getProps()) {
                         if (key.equals(prop.getKey().getStringValue())) {
-                            proprs.add(prop);
+                            props.add(prop);
                         }
                     }
                     for (Object propName : getValueProperties((SpringProperty) propertyDefinition).keySet()) {
                         if (key.equals(propName)) {
-                            proprs.add(((SpringProperty) propertyDefinition).getValue());
+                            props.add(((SpringProperty) propertyDefinition).getValue());
                             break;
                         }
                     }
                 }
             }
 
-            return proprs;
+            return props;
         }
 
         @Override
+        @RequiredReadAction
         public LocalQuickFix[] getQuickFixes() {
-            List<PropertiesFile> propertiesFiles = new ArrayList<PropertiesFile>();
+            List<PropertiesFile> propertiesFiles = new ArrayList<>();
             for (SpringBaseBeanPointer placeholder : myPlaceholders) {
                 propertiesFiles.addAll(getResources(placeholder.getSpringBean()));
 
@@ -518,7 +525,7 @@ public class PlaceholderUtils {
         Arrays.sort(ranges, (o1, o2) -> o1.getStartOffset() - o2.getStartOffset());
         XmlElement valueElement = DomUtil.getValueElement(value);
         assert valueElement != null;
-        HashSet<String> result = new HashSet<String>();
+        Set<String> result = new HashSet<>();
         ResolveResult[][] variants = new ResolveResult[ranges.length][];
         for (int i = 0; i < ranges.length; i++) {
             TextRange range = ranges[i];

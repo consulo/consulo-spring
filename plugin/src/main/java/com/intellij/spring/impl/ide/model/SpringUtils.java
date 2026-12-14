@@ -13,17 +13,15 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-
 package com.intellij.spring.impl.ide.model;
 
 import com.intellij.java.impl.openapi.roots.libraries.JarVersionDetectionUtil;
-import com.intellij.java.language.psi.PsiElementFactory;
 import com.intellij.java.language.psi.*;
+import com.intellij.java.language.psi.PsiElementFactory;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
 import com.intellij.java.language.psi.codeStyle.VariableKind;
 import com.intellij.java.language.psi.util.InheritanceUtil;
 import com.intellij.spring.impl.DomSpringModelImpl2;
-import com.intellij.spring.impl.ide.SpringBundle;
 import com.intellij.spring.impl.ide.SpringManager;
 import com.intellij.spring.impl.ide.SpringModel;
 import com.intellij.spring.impl.ide.constants.SpringConstants;
@@ -34,10 +32,10 @@ import com.intellij.spring.impl.ide.model.values.PropertyValueConverter;
 import com.intellij.spring.impl.ide.model.values.converters.PlaceholderPropertiesConverter;
 import com.intellij.spring.impl.ide.model.xml.*;
 import com.intellij.spring.impl.ide.model.xml.beans.*;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.CachedValue;
 import consulo.application.util.CachedValueProvider;
 import consulo.application.util.CachedValuesManager;
-import consulo.application.util.function.Processor;
 import consulo.codeEditor.Editor;
 import consulo.language.editor.refactoring.rename.SuggestedNameInfo;
 import consulo.language.psi.*;
@@ -46,26 +44,26 @@ import consulo.language.util.ModuleUtilCore;
 import consulo.module.Module;
 import consulo.project.Project;
 import consulo.spring.impl.module.extension.SpringModuleExtension;
+import consulo.spring.localize.SpringLocalize;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.Sets;
 import consulo.util.collection.SmartList;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.CharFilter;
-import consulo.util.lang.Comparing;
 import consulo.util.lang.Pair;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.ref.Ref;
+import consulo.util.lang.ref.SimpleReference;
 import consulo.virtualFileSystem.VirtualFile;
-import consulo.xml.language.psi.XmlFile;
 import consulo.xml.dom.*;
 import consulo.xml.dom.reflect.AbstractDomChildrenDescription;
-import org.jetbrains.annotations.NonNls;
-
+import consulo.xml.language.psi.XmlFile;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 public class SpringUtils {
   public static final String SPRING_DELIMITERS = ",; ";
@@ -76,7 +74,7 @@ public class SpringUtils {
   }
 
   public static List<String> tokenize(@Nonnull String str) {
-    ArrayList<String> list = new ArrayList<String>();
+    List<String> list = new ArrayList<>();
     tokenize(str, list);
     return list;
   }
@@ -94,6 +92,7 @@ public class SpringUtils {
   }
 
   @Nullable
+  @RequiredReadAction
   public static String getReferencedName(CommonSpringBean bean) {
     SpringModel model = getSpringModelForBean(bean);
     return model != null ? getReferencedName(SpringBeanPointer.createSpringBeanPointer(bean), model.getAllCommonBeans(true)) : null;
@@ -121,7 +120,7 @@ public class SpringUtils {
   @Nonnull
   public static List<SpringBeanPointer> findBeansByClassName(@Nonnull Collection<? extends SpringBeanPointer> beans,
                                                              @Nonnull String className) {
-    List<SpringBeanPointer> result = new ArrayList<SpringBeanPointer>();
+    List<SpringBeanPointer> result = new ArrayList<>();
     for (SpringBeanPointer bean : beans) {
       PsiClass beanClass = bean.getBeanClass();
       if (beanClass != null && className.equals(beanClass.getQualifiedName())) result.add(bean);
@@ -130,8 +129,9 @@ public class SpringUtils {
     return result;
   }
 
+  @RequiredReadAction
   public static List<SpringModel> getNonEmptySpringModelsByFile(XmlFile file) {
-    consulo.module.Module module = ModuleUtilCore.findModuleForPsiElement(file);
+    consulo.module.Module module = file.getModule();
     if (module == null) return Collections.singletonList(SpringManager.getInstance(file.getProject()).getSpringModelByFile(file));
 
     XmlFile originalFile = (XmlFile)file.getOriginalFile();
@@ -141,45 +141,41 @@ public class SpringUtils {
 
   private static final Key<CachedValue<List<SpringModel>>> NON_EMPTY_SPRING_MODELS_CACHE = Key.create("NON_EMPTY_SPRING_MODELS_CACHE");
 
-  public static List<SpringModel> getNonEmptySpringModels(@Nonnull final consulo.module.Module module) {
+  public static List<SpringModel> getNonEmptySpringModels(@Nonnull consulo.module.Module module) {
     CachedValue<List<SpringModel>> value = module.getUserData(NON_EMPTY_SPRING_MODELS_CACHE);
     if (value == null) {
-      value = CachedValuesManager.getManager(module.getProject()).createCachedValue(new CachedValueProvider<List<SpringModel>>() {
-        public Result<List<SpringModel>> compute() {
-          return Result.create(computeNonEmptyModels(module), PsiModificationTracker.MODIFICATION_COUNT);
-        }
-      }, false);
+      value = CachedValuesManager.getManager(module.getProject())
+          .createCachedValue(() -> CachedValueProvider.Result.create(computeNonEmptyModels(module), PsiModificationTracker.MODIFICATION_COUNT), false);
       module.putUserData(NON_EMPTY_SPRING_MODELS_CACHE, value);
     }
     return value.getValue();
   }
 
+  @RequiredReadAction
   private static List<SpringModel> computeNonEmptyModels(final Module module) {
     Project project = module.getProject();
-    final SpringManager manager = SpringManager.getInstance(project);
+    SpringManager manager = SpringManager.getInstance(project);
 
-    final Ref<Boolean> hasModels = Ref.create(false);
-    final Ref<Boolean> hasFacets = Ref.create(false);
+    SimpleReference<Boolean> hasModels = SimpleReference.create(false);
+    SimpleReference<Boolean> hasFacets = SimpleReference.create(false);
 
-    final List<SpringModel> result = new SmartList<SpringModel>();
-    ModuleUtilCore.visitMeAndDependentModules(module, new Processor<Module>() {
-      public boolean process(Module module) {
-        if (!hasFacets.get().booleanValue()) {
-          hasFacets.set(SpringModuleExtension.getInstance(module) != null);
-        }
-
-        List<SpringModel> models = manager.getAllModels(module);
-        for (SpringModel model : models) {
-          hasModels.set(true);
-          result.add(model);
-        }
-        return true;
+    List<SpringModel> result = new SmartList<>();
+    ModuleUtilCore.visitMeAndDependentModules(module, thisModule -> {
+      if (!hasFacets.get()) {
+        hasFacets.set(SpringModuleExtension.getInstance(thisModule) != null);
       }
+
+      List<SpringModel> models = manager.getAllModels(thisModule);
+      for (SpringModel model : models) {
+        hasModels.set(true);
+        result.add(model);
+      }
+      return true;
     });
 
-    if (result.isEmpty() && !hasModels.get().booleanValue() && hasFacets.get().booleanValue()) {
-      List<DomFileElement<Beans>> models = new SmartList<DomFileElement<Beans>>();
-      Set<XmlFile> modelFiles = new HashSet<XmlFile>();
+    if (result.isEmpty() && !hasModels.get() && hasFacets.get()) {
+      List<DomFileElement<Beans>> models = new SmartList<>();
+      Set<XmlFile> modelFiles = new HashSet<>();
       GlobalSearchScope scope =
         GlobalSearchScope.moduleWithDependentsScope(module).intersectWith(GlobalSearchScope.projectScope(project));
       Collection<VirtualFile> files = DomService.getInstance().getDomFileCandidates(Beans.class, project, scope);
@@ -219,6 +215,7 @@ public class SpringUtils {
   }
 
   @Nullable
+  @RequiredReadAction
   private static SpringModel getSpringModelForBean(CommonSpringBean springBean) {
     if (springBean instanceof SpringModelElement) {
       return getSpringModel((SpringModelElement)springBean);
@@ -230,26 +227,24 @@ public class SpringUtils {
   }
 
   @Nullable
-  public static SpringPropertyDefinition findPropertyByName(@Nonnull CommonSpringBean bean, @NonNls @Nonnull String propertyName) {
+  public static SpringPropertyDefinition findPropertyByName(@Nonnull CommonSpringBean bean, @Nonnull String propertyName) {
     return findPropertyByName(bean, propertyName, true);
   }
 
   @Nullable
   public static SpringPropertyDefinition findPropertyByName(@Nonnull CommonSpringBean bean,
-                                                            @Nonnull final String propertyName,
+                                                            @Nonnull String propertyName,
                                                             boolean searchInParentBean) {
     for (SpringPropertyDefinition property : getProperties(bean)) {
       if (propertyName.equals(property.getPropertyName())) {
         return property;
       }
     }
-    final Ref<SpringPropertyDefinition> ref = new Ref<SpringPropertyDefinition>();
+    SimpleReference<SpringPropertyDefinition> ref = new SimpleReference<>();
     if (searchInParentBean && bean instanceof SpringBean) {
-      visitParents((SpringBean)bean, true, new Processor<SpringBean>() {
-        public boolean process(SpringBean springBean) {
-          ref.set(findPropertyByName(springBean, propertyName, false));
-          return ref.get() == null;
-        }
+      visitParents((SpringBean)bean, true, springBean -> {
+        ref.set(findPropertyByName(springBean, propertyName, false));
+        return ref.get() == null;
       });
     }
     return ref.get();
@@ -262,6 +257,7 @@ public class SpringUtils {
   }
 
   @Nonnull
+  @RequiredReadAction
   public static Collection<String> getValueVariants(@Nonnull SpringPropertyDefinition property) {
     GenericDomValue value = getPropertyDomValue(property);
     if (value == null) return Collections.emptyList();
@@ -269,6 +265,7 @@ public class SpringUtils {
   }
 
   @Nonnull
+  @RequiredReadAction
   public static Collection<String> getValueVariants(GenericDomValue value) {
     String stringValue = value.getStringValue();
     if (StringUtil.isEmpty(stringValue)) return Collections.emptyList();
@@ -291,7 +288,7 @@ public class SpringUtils {
   }
 
   public static List<CommonSpringBean> getChildBeans(@Nonnull DomElement parent, boolean includeParsedCustomBeanWrappers) {
-    ArrayList<CommonSpringBean> result = new ArrayList<CommonSpringBean>();
+    List<CommonSpringBean> result = new ArrayList<>();
     for (DomSpringBean bean : DomUtil.getDefinedChildrenOfType(parent, DomSpringBean.class)) {
       if (bean instanceof CustomBeanWrapper) {
         if (includeParsedCustomBeanWrappers || !((CustomBeanWrapper)bean).isParsed()) {
@@ -317,6 +314,7 @@ public class SpringUtils {
   }
 
   @Nullable
+  @RequiredReadAction
   public static Pair<String, PsiElement> getPropertyValue(@Nonnull SpringPropertyDefinition property) {
     GenericDomValue<?> value = getPropertyDomValue(property);
     return value == null ? null : Pair.<String, PsiElement>create(value.getStringValue(), DomUtil.getValueElement(value));
@@ -432,6 +430,7 @@ public class SpringUtils {
     return null;
   }
 
+  @RequiredReadAction
   public static String[] suggestBeanNames(@Nullable CommonSpringBean springBean) {
     if (springBean != null) {
       PsiClass beanClass = springBean.getBeanClass();
@@ -440,7 +439,7 @@ public class SpringUtils {
         JavaCodeStyleManager codeStyleManager = JavaCodeStyleManager.getInstance(beanClass.getProject());
         PsiElementFactory elementFactory = JavaPsiFacade.getInstance(beanClass.getProject()).getElementFactory();
 
-        LinkedHashSet<String> initialNames = new LinkedHashSet<String>();
+        Set<String> initialNames = new LinkedHashSet<>();
 
         PsiClass[] productClasses = getEffectiveBeanTypes(springBean);
         if (productClasses.length > 0) {
@@ -456,7 +455,7 @@ public class SpringUtils {
           initialNames.addAll(Arrays.asList(nameInfo.names));
         }
 
-        List<String> uniqueNames = new ArrayList<String>();
+        List<String> uniqueNames = new ArrayList<>();
         for (String name : initialNames) {
           String suggestedName = name;
           int i = 1;
@@ -477,7 +476,7 @@ public class SpringUtils {
   @Nonnull
   public static PsiClass[] getEffectiveBeanTypes(@Nonnull CommonSpringBean bean) {
     PsiClass beanClass = bean.getBeanClass();
-    Collection<PsiClass> effectiveTypes = new HashSet<PsiClass>();
+    Collection<PsiClass> effectiveTypes = new HashSet<>();
     ContainerUtil.addIfNotNull(effectiveTypes, beanClass);
 
     for (SpringBeanEffectiveTypeProvider provider : SpringBeanEffectiveTypeProvider.EP_NAME.getExtensionList()) {
@@ -488,6 +487,7 @@ public class SpringUtils {
   }
 
   @Nullable
+  @RequiredReadAction
   public static SpringBean getSpringBeanForCurrentCaretPosition(Editor editor, PsiFile file) {
     int offset = editor.getCaretModel().getOffset();
     PsiElement element = file.findElementAt(offset);
@@ -500,6 +500,7 @@ public class SpringUtils {
   }
 
   @Nonnull
+  @RequiredReadAction
   public static String getPresentationBeanName(SpringBeanPointer pointer) {
     String beanName = pointer.getName();
 
@@ -513,14 +514,13 @@ public class SpringUtils {
         if (unresolvedClassName != null) beanName = unresolvedClassName;
       }
     }
-    return beanName == null ? SpringBundle.message("spring.bean.dependency.graph.node.unknown") : beanName;
+    return beanName == null ? SpringLocalize.springBeanDependencyGraphNodeUnknown().get() : beanName;
   }
 
   public static List<SpringBeanPointer> getSetterDependencies(CommonSpringBean springBean) {
-
-    List<SpringBeanPointer> dependencies = new ArrayList<SpringBeanPointer>();
+    List<SpringBeanPointer> dependencies = new ArrayList<>();
     if (springBean instanceof DomSpringBean) {
-      for (SpringPropertyDefinition property : getProperties((DomSpringBean)springBean)) {
+      for (SpringPropertyDefinition property : getProperties(springBean)) {
         if (property instanceof SpringValueHolder) {
           dependencies.addAll(getSpringValueHolderDependencies(property));
         }
@@ -530,9 +530,9 @@ public class SpringUtils {
   }
 
   public static List<SpringBeanPointer> getConstructorDependencies(CommonSpringBean springBean) {
-    List<SpringBeanPointer> dependencies = new ArrayList<SpringBeanPointer>();
+    List<SpringBeanPointer> dependencies = new ArrayList<>();
     if (springBean instanceof DomSpringBean) {
-      for (ConstructorArg arg : getConstructorArgs((DomSpringBean)springBean)) {
+      for (ConstructorArg arg : getConstructorArgs(springBean)) {
         dependencies.addAll(getSpringValueHolderDependencies(arg));
       }
     }
@@ -540,10 +540,9 @@ public class SpringUtils {
   }
 
   public static List<SpringBaseBeanPointer> getSpringValueHolderDependencies(SpringValueHolderDefinition valueHolder) {
-    Set<SpringBaseBeanPointer> beans = new LinkedHashSet<SpringBaseBeanPointer>();
+    Set<SpringBaseBeanPointer> beans = new LinkedHashSet<>();
     addValueHolder(valueHolder, beans);
-    return new ArrayList<SpringBaseBeanPointer>(beans);
-
+    return new ArrayList<>(beans);
   }
 
   private static void addValueHolder(SpringValueHolderDefinition definition, Set<SpringBaseBeanPointer> beans) {
@@ -637,7 +636,7 @@ public class SpringUtils {
   }
 
   @Nullable
-  public static SpringBeanPointer getBeanPointer(SpringModel model, @NonNls @Nonnull String beanName) {
+  public static SpringBeanPointer getBeanPointer(SpringModel model, @Nonnull String beanName) {
     String beanReferenceName = beanName.startsWith("&") ? beanName.substring(1) : beanName;  // IDEADEV-13855
     return findBean(model, beanReferenceName);
   }
@@ -660,9 +659,10 @@ public class SpringUtils {
     navigationManager.getDomElementsNavigateProvider(DomElementsNavigationManager.DEFAULT_PROVIDER_NAME).navigate(domElement, true);
   }
 
+  @RequiredReadAction
   public static List<SpringBaseBeanPointer> getSpringBeans(PsiClass aClass) {
-    List<SpringBaseBeanPointer> beans = new SmartList<SpringBaseBeanPointer>();
-    consulo.module.Module module = ModuleUtilCore.findModuleForPsiElement(aClass);
+    List<SpringBaseBeanPointer> beans = new SmartList<>();
+    consulo.module.Module module = aClass.getModule();
     if (module != null) {
       SpringModel springModel = SpringManager.getInstance(aClass.getProject()).getCombinedModel(module);
       if (springModel != null) {
@@ -673,7 +673,7 @@ public class SpringUtils {
   }
 
   public static List<PsiType> resolveGenerics(PsiClassType classType) {
-    List<PsiType> generics = new ArrayList<PsiType>();
+    List<PsiType> generics = new ArrayList<>();
     PsiClassType.ClassResolveResult resolveResult = classType.resolveGenerics();
     PsiClass psiClass = resolveResult.getElement();
     PsiSubstitutor substitutor = resolveResult.getSubstitutor();
@@ -716,25 +716,25 @@ public class SpringUtils {
     }
   }
 
-  public static boolean visitParents(SpringBean springBean, boolean strict, Processor<SpringBean> processor) {
+  public static boolean visitParents(SpringBean springBean, boolean strict, Predicate<SpringBean> processor) {
     SpringBeanPointer parent = springBean.getParentBean().getValue();
     if (parent == null) {
       return true;
     }
-    HashSet<CommonSpringBean> visited = new HashSet<CommonSpringBean>();
+    Set<CommonSpringBean> visited = new HashSet<>();
     if (!strict) {
       visited.add(springBean);
-      if (!processor.process(springBean)) {
+      if (!processor.test(springBean)) {
         return false;
       }
     }
     CommonSpringBean bean = parent.getSpringBean();
-    while (bean instanceof SpringBean) {
-      if (!processor.process((SpringBean)bean)) {
+    while (bean instanceof SpringBean currentBean) {
+      if (!processor.test(currentBean)) {
         return false;
       }
 
-      parent = ((SpringBean)bean).getParentBean().getValue();
+      parent = currentBean.getParentBean().getValue();
       if (parent == null) {
         return true;
       }
@@ -747,27 +747,26 @@ public class SpringUtils {
     return true;
   }
 
+  @SuppressWarnings("unchecked")
   public static <T extends GenericDomValue<?>> T getMergedValue(SpringBean springBean, T value) {
-    final AbstractDomChildrenDescription description = value.getChildDescription();
-    final Ref<T> ref = new Ref<T>(value);
-    visitParents(springBean, false, new Processor<SpringBean>() {
-      public boolean process(SpringBean springBean) {
-        List<? extends DomElement> list = description.getValues(springBean);
-        if (list.size() == 1) {
-          T t = (T)list.get(0);
-          if (DomUtil.hasXml(t)) {
-            ref.set(t);
-            return false;
-          }
+    AbstractDomChildrenDescription description = value.getChildDescription();
+    SimpleReference<T> ref = new SimpleReference<>(value);
+    visitParents(springBean, false, thisBean -> {
+      List<? extends DomElement> list = description.getValues(thisBean);
+      if (list.size() == 1) {
+        T t = (T)list.get(0);
+        if (DomUtil.hasXml(t)) {
+          ref.set(t);
+          return false;
         }
-        return true;
       }
+      return true;
     });
     return ref.get();
   }
 
   public static <T extends DomElement> Set<T> getMergedSet(SpringBean springBean, Function<SpringBean, Collection<T>> getter) {
-    Set<T> set = new HashSet<T>(getter.apply(springBean));
+    Set<T> set = new HashSet<>(getter.apply(springBean));
     visitParents(springBean, false, springBean1 -> {
       set.addAll(getter.apply(springBean1));
       return true;
@@ -776,8 +775,8 @@ public class SpringUtils {
   }
 
   public static boolean compareQualifiers(SpringQualifier one, SpringQualifier two) {
-    if (!Comparing.equal(one.getQualifierType(), two.getQualifierType())) return false;
-    if (!Comparing.equal(one.getQualifierValue(), two.getQualifierValue())) return false;
+    if (!Objects.equals(one.getQualifierType(), two.getQualifierType())) return false;
+    if (!Objects.equals(one.getQualifierValue(), two.getQualifierValue())) return false;
     List<? extends QualifierAttribute> list1 = one.getQualifierAttributes();
     int size1 = list1.size();
     List<? extends QualifierAttribute> list2 = two.getQualifierAttributes();
@@ -822,7 +821,7 @@ public class SpringUtils {
 
   @Nonnull
   public static Set<String> getValues(@Nonnull ListOrSet listOrSet) {
-    Set<String> values = new HashSet<String>();
+    Set<String> values = new HashSet<>();
     for (SpringValue value : listOrSet.getValues()) {
       if (value.getValue() != null) {
         values.add(value.getStringValue());
@@ -836,6 +835,7 @@ public class SpringUtils {
     return beanName == null ? Collections.<String>emptySet() : getSpringModel(bean).getAllBeanNames(beanName);
   }
 
+  @RequiredReadAction
   public static Set<String> getAllBeanNames(CommonSpringBean bean) {
     String beanName = bean.getBeanName();
     if (beanName == null) {
@@ -846,11 +846,12 @@ public class SpringUtils {
   }
 
   @Nullable
+  @RequiredReadAction
   public static SpringModel getModelByPsiElement(PsiElement element) {
     if (element == null) {
       return null;
     }
-    Module module = ModuleUtilCore.findModuleForPsiElement(element);
+    Module module = element.getModule();
     return module == null ? null : SpringManager.getInstance(element.getProject()).getCombinedModel(module);
   }
 }

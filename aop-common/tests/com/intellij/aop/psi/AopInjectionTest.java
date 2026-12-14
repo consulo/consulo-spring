@@ -11,47 +11,50 @@ import com.intellij.aop.jam.AopAfterReturningAdviceImpl;
 import com.intellij.aop.jam.AopAfterThrowingAdviceImpl;
 import com.intellij.aop.jam.AopConstants;
 import com.intellij.aop.jam.AopLanguageInjector;
-import com.intellij.testFramework.IdeaTestUtil;
-import consulo.annotation.access.RequiredReadAction;
-import consulo.language.Language;
-import consulo.language.inject.ConcatenationAwareInjector;
-import consulo.language.inject.MultiHostInjector;
-import consulo.component.extension.Extensions;
-import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiLanguageInjectionHost;
-import consulo.language.psi.PsiManager;
-import consulo.module.Module;
-import consulo.util.lang.ref.Ref;
-import consulo.document.util.TextRange;
-import consulo.virtualFileSystem.util.VirtualFileUtil;
-import com.intellij.psi.xml.XmlAttributeValue;
-import com.intellij.psi.xml.XmlFile;
+import com.intellij.java.language.psi.PsiAnnotation;
+import com.intellij.java.language.psi.PsiAnnotationMemberValue;
+import com.intellij.java.language.psi.PsiClass;
+import com.intellij.java.language.psi.PsiMethod;
 import com.intellij.spring.aop.SpringAopInjector;
 import com.intellij.spring.aop.SpringAopProvider;
 import com.intellij.spring.model.xml.aop.Advisor;
 import com.intellij.spring.model.xml.aop.AopConfig;
 import com.intellij.spring.model.xml.aop.SpringAspect;
 import com.intellij.spring.model.xml.beans.Beans;
+import com.intellij.testFramework.IdeaTestUtil;
 import com.intellij.testFramework.fixtures.JavaCodeInsightFixtureTestCase;
-import consulo.application.util.function.Processor;
-import com.intellij.util.xml.DomUtil;
-import com.intellij.util.xml.GenericAttributeValue;
-import com.intellij.util.xml.impl.DomManagerImpl;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
+import consulo.component.extension.Extensions;
+import consulo.document.util.TextRange;
+import consulo.language.Language;
+import consulo.language.inject.ConcatenationAwareInjector;
+import consulo.language.inject.MultiHostInjector;
 import consulo.language.inject.MultiHostRegistrar;
+import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiLanguageInjectionHost;
+import consulo.language.psi.PsiManager;
+import consulo.module.Module;
+import consulo.util.lang.ref.SimpleReference;
 import consulo.virtualFileSystem.VirtualFile;
+import consulo.virtualFileSystem.util.VirtualFileUtil;
+import consulo.xml.dom.DomUtil;
+import consulo.xml.dom.GenericAttributeValue;
+import consulo.xml.language.psi.XmlAttributeValue;
+import consulo.xml.language.psi.XmlFile;
+import consulo.xml.util.xml.impl.DomManagerImpl;
 import gnu.trove.THashSet;
-import org.jetbrains.annotations.NonNls;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import java.io.IOException;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * @author peter
  */
 public class AopInjectionTest extends JavaCodeInsightFixtureTestCase {
-
   public void testPointcutAnnotationInjection() throws Throwable {
     registerTrueAopProvider();
     PsiClass psiClass = myFixture.addClass("package java.lang; class Object { @" + AopConstants.POINTCUT_ANNO +
@@ -78,7 +81,7 @@ public class AopInjectionTest extends JavaCodeInsightFixtureTestCase {
   }
 
   private static void checkIntoInjection(ConcatenationAwareInjector injector, final PsiElement attrValue) {
-    final Ref<Boolean> visited = Ref.create(false);
+    final SimpleReference<Boolean> visited = SimpleReference.create(false);
     injector.getLanguagesToInject(new MultiHostRegistrar() {
       @Nonnull
       @Override
@@ -106,7 +109,7 @@ public class AopInjectionTest extends JavaCodeInsightFixtureTestCase {
     assertTrue(visited.get());
   }
   private static void checkIntoInjection(MultiHostInjector injector, final PsiElement attrValue) {
-    final Ref<Boolean> visited = Ref.create(false);
+    final SimpleReference<Boolean> visited = SimpleReference.create(false);
     injector.getLanguagesToInject(new MultiHostRegistrar() {
       @Nonnull
       @Override
@@ -228,7 +231,7 @@ public class AopInjectionTest extends JavaCodeInsightFixtureTestCase {
   }
 
   private static void checkInjection(final PsiElement attrValue, ConcatenationAwareInjector injector) {
-    final Ref<Boolean> visited = Ref.create(false);
+    final SimpleReference<Boolean> visited = SimpleReference.create(false);
     injector.getLanguagesToInject(new MultiHostRegistrar() {
       @Nonnull
       @Override
@@ -257,7 +260,7 @@ public class AopInjectionTest extends JavaCodeInsightFixtureTestCase {
     assertTrue(visited.get());
   }
   private static void checkInjection(final PsiElement attrValue, MultiHostInjector injector) {
-    final Ref<Boolean> visited = Ref.create(false);
+    final SimpleReference<Boolean> visited = SimpleReference.create(false);
     injector.getLanguagesToInject(new MultiHostRegistrar() {
       @Nonnull
       @Override
@@ -286,12 +289,14 @@ public class AopInjectionTest extends JavaCodeInsightFixtureTestCase {
     assertTrue(visited.get());
   }
 
+  @RequiredWriteAction
   private XmlFile createXmlFile(String text) throws IOException {
     VirtualFile file = myFixture.getTempDirFixture().createFile("a.xml");
     VirtualFileUtil.saveText(file, text);
     return (XmlFile)PsiManager.getInstance(getProject()).findFile(file);
   }
 
+  @RequiredWriteAction
   public void testSpringAopRegexPointcut() throws Throwable {
     XmlFile file = createXmlFile("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
                                  "<beans xmlns=\"http://www.springframework.org/schema/beans\"\n" +
@@ -330,6 +335,7 @@ public class AopInjectionTest extends JavaCodeInsightFixtureTestCase {
       }
     }, (PsiLanguageInjectionHost)attrValue);
   }
+  @RequiredWriteAction
   public void testSpringDeclareParents() throws Throwable {
     XmlFile file = createXmlFile("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
                                  "<beans xmlns=\"http://www.springframework.org/schema/beans\"\n" +
@@ -352,6 +358,7 @@ public class AopInjectionTest extends JavaCodeInsightFixtureTestCase {
     checkIntoInjection(new SpringAopInjector(), expression.getXmlAttributeValue());
   }
 
+  @RequiredWriteAction
   public void testSpringAdvice() throws Throwable {
     PsiClass psiClass = myFixture.addClass("package foo; public class Bar { public void foo239() {} }");
 
@@ -380,6 +387,7 @@ public class AopInjectionTest extends JavaCodeInsightFixtureTestCase {
     assertEquals(model.getPointcutMethod(), psiClass.getMethods()[0]);
   }
 
+  @RequiredWriteAction
   public void testSpringAfterReturningAdvice() throws Throwable {
     PsiClass psiClass = myFixture.addClass("package foo; public class Bar { " +
                                                                       "public void foo239(org.aspectj.lang.ProceedingJoinPoint yyy) {} " +
@@ -409,6 +417,7 @@ public class AopInjectionTest extends JavaCodeInsightFixtureTestCase {
     assertEquals(model.getPointcutMethod(), psiClass.getMethods()[0]);
   }
 
+  @RequiredWriteAction
   public void testSpringAfterThrowingAdvice() throws Throwable {
     PsiClass psiClass = myFixture.addClass("package foo; public class Bar { " +
                                                                       "public void foo239(org.aspectj.lang.ProceedingJoinPoint yyy) {} " +
@@ -438,6 +447,7 @@ public class AopInjectionTest extends JavaCodeInsightFixtureTestCase {
     assertEquals(model.getPointcutMethod(), psiClass.getMethods()[0]);
   }
 
+  @RequiredWriteAction
   public void testSpringAdvisor() throws Throwable {
     XmlFile file = createXmlFile("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
                                  "<beans xmlns=\"http://www.springframework.org/schema/beans\"\n" +
@@ -466,6 +476,7 @@ public class AopInjectionTest extends JavaCodeInsightFixtureTestCase {
     assertEquals(aopConfig.getPointcuts().get(0), advisor.getPointcutRef().getValue());
   }
 
+  @RequiredWriteAction
   public void testPointcutRefInAdvice() throws Throwable {
     IdeaTestUtil.registerExtension(Extensions.getRootArea(), AopProvider.EXTENSION_POINT_NAME, new AopProvider() {
       @Nullable
@@ -507,9 +518,11 @@ public class AopInjectionTest extends JavaCodeInsightFixtureTestCase {
 
   private class TrueAopProvider extends AopProvider {
     @Nullable
+    @Override
     public AopAdvisedElementsSearcher getAdvisedElementsSearcher(@Nonnull PsiClass aClass) {
       return new AopAdvisedElementsSearcher(getPsiManager()) {
-        public boolean process(Processor<PsiClass> processor) {
+        @Override
+        public boolean test(Predicate<PsiClass> processor) {
           throw new UnsupportedOperationException("Method doProcess is not yet implemented in " + getClass().getName());
         }
       };

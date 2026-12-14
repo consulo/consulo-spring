@@ -1,35 +1,10 @@
 package com.intellij.spring.webflow.el;
 
-import com.intellij.openapi.module.Module;
-import com.intellij.openapi.project.Project;
-import com.intellij.openapi.util.Factory;
-import com.intellij.openapi.util.Pair;
-import consulo.util.lang.ref.Ref;
-import com.intellij.openapi.util.text.StringUtil;
-import com.intellij.psi.*;
-import com.intellij.psi.impl.FakePsiElement;
-import com.intellij.psi.impl.source.jsp.JspImplicitVariableImpl;
-import com.intellij.psi.impl.source.jsp.el.impl.ELResolveUtil;
-import com.intellij.psi.jsp.JspImplicitVariable;
-import com.intellij.psi.jsp.el.ELExpressionHolder;
-import com.intellij.psi.jsp.el.ELSelectExpression;
-import com.intellij.psi.jsp.el.ELVariable;
-import com.intellij.psi.search.GlobalSearchScope;
-import com.intellij.psi.util.PsiTreeUtil;
-import com.intellij.psi.xml.XmlAttributeValue;
-import com.intellij.psi.xml.XmlFile;
-import com.intellij.psi.xml.XmlTag;
 import com.intellij.spring.SpringManager;
 import com.intellij.spring.SpringModel;
 import com.intellij.spring.el.SpringBeansAsJsfVariableUtil;
 import com.intellij.spring.webflow.model.xml.*;
 import com.intellij.spring.webflow.util.WebflowUtil;
-import com.intellij.util.Processor;
-import java.util.HashMap;
-import com.intellij.util.xml.*;
-import com.intellij.pom.references.PomService;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -186,8 +161,8 @@ public class ELVariablesCollectorUtils {
     final PsiType objectClassType = getObjectClassType(context.getProject());
     Flow flow = context.getWebflowModel().getFlow();
 
-    processFlowVariables(flow, new Processor<Flow>() {
-      public boolean process(Flow flow) {
+    processFlowVariables(flow, new Predicate<Flow>() {
+      public boolean test(Flow flow) {
         for (Input input : flow.getInputs()) {
           String varName = input.getName().getStringValue();
           if (!StringUtil.isEmptyOrSpaces(varName)) {
@@ -200,14 +175,13 @@ public class ELVariablesCollectorUtils {
         return true;
       }
     });
-
   }
 
-  private static void processFlowVariables(Flow flow, Processor<Flow> processor) {
-    processor.process(flow);
+  private static void processFlowVariables(Flow flow, Predicate<Flow> processor) {
+    processor.test(flow);
 
     for (Flow parentFlow : WebflowUtil.getAllParentFlows(flow)) {
-      processor.process(parentFlow);
+      processor.test(parentFlow);
     }
   }
 

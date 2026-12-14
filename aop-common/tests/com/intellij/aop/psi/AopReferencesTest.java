@@ -9,34 +9,34 @@ import com.intellij.aop.AopPointcut;
 import com.intellij.aop.LocalAopModel;
 import com.intellij.aop.jam.AopConstants;
 import com.intellij.aop.lexer.AopLexer;
+import com.intellij.java.language.psi.*;
 import com.intellij.mock.MockPsiClassType;
 import com.intellij.mock.MockXmlTag;
+import com.intellij.openapi.fileTypes.StdFileTypes;
+import com.intellij.testFramework.LiteFixture;
+import com.intellij.testFramework.fixtures.JavaCodeInsightFixtureTestCase;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.document.util.TextRange;
+import consulo.language.editor.completion.lookup.LookupElement;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiFileFactory;
-import consulo.language.psi.ResolveResult;
-import consulo.virtualFileSystem.fileType.FileType;
-import com.intellij.openapi.fileTypes.StdFileTypes;
-import consulo.document.util.TextRange;
 import consulo.language.psi.meta.PsiMetaData;
-import com.intellij.testFramework.LiteFixture;
-import com.intellij.testFramework.fixtures.JavaCodeInsightFixtureTestCase;
 import consulo.language.util.IncorrectOperationException;
-import consulo.application.util.function.Processor;
 import consulo.util.collection.ContainerUtil;
-import consulo.language.editor.completion.lookup.LookupElement;
-import org.jetbrains.annotations.NonNls;
+import consulo.virtualFileSystem.fileType.FileType;
 import jakarta.annotation.Nullable;
+import org.jetbrains.annotations.NonNls;
 
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * @author peter
  */
-
 @SuppressWarnings({"ConstantConditions", "deprecation"})
 public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
 
@@ -87,6 +87,7 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     myFixture.addClass("package abc; class ABC {}");
   }
 
+  @RequiredReadAction
   public void testJavaClassReferences() throws Throwable {
     AopReferenceExpression expression = parseMethodReference("nonjava.nonlang.*").getReferenceExpression();
     AopReferenceExpression javaLang = expression.getQualifier();
@@ -102,26 +103,24 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     assertEquals("nonjava.nonlang.*", expression.getCanonicalText());
     assertEquals(TextRange.from(16, 1), expression.getRangeInElement());
     assertNull(expression.resolve());
-    assertUnorderedCollection(expression.multiResolve(false), new Consumer<ResolveResult>() {
-      public void consume(ResolveResult resolveResult) {
-        assertEquals(getJavaFacade().findClass("nonjava.nonlang.NonObject"), resolveResult.getElement());
-      }
-    }, new Consumer<ResolveResult>() {
-      public void consume(ResolveResult resolveResult) {
-        assertEquals(getJavaFacade().findClass("nonjava.nonlang.NonString"), resolveResult.getElement());
-      }
-    });
+    assertUnorderedCollection(
+      expression.multiResolve(false),
+      resolveResult -> assertEquals(getJavaFacade().findClass("nonjava.nonlang.NonObject"), resolveResult.getElement()),
+      resolveResult -> assertEquals(getJavaFacade().findClass("nonjava.nonlang.NonString"), resolveResult.getElement())
+    );
   }
 
   private JavaPsiFacade getJavaFacade() {
     return JavaPsiFacade.getInstance(getProject());
   }
 
+  @RequiredReadAction
   public void testJavaReferencesInXml() throws Throwable {
     AopMemberReferenceExpression expression = parseMethodReference("java.lang.Object");
     LiteFixture.setContext(expression.getContainingFile(), createXmlFile("<xml/>"));
     expression.getContainingFile().setAopModel(new LocalAopModel(new AopAdvisedElementsSearcher(getPsiManager()) {
-      public boolean process(Processor<PsiClass> processor) {
+      @Override
+      public boolean test(Predicate<PsiClass> processor) {
         throw new UnsupportedOperationException("Method doProcess is not yet implemented");
       }
     }));
@@ -130,7 +129,8 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     expression = parseMethodReference("Object");
     LiteFixture.setContext(expression.getContainingFile(), createXmlFile("<xml/>"));
     expression.getContainingFile().setAopModel(new LocalAopModel(new AopAdvisedElementsSearcher(getPsiManager()) {
-      public boolean process(Processor<PsiClass> processor) {
+      @Override
+      public boolean test(Predicate<PsiClass> processor) {
         throw new UnsupportedOperationException("Method doProcess is not yet implemented");
       }
     }));
@@ -141,6 +141,7 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     return createLightFile(StdFileTypes.XML, s);
   }
 
+  @RequiredReadAction
   private AopMemberReferenceExpression parseMethodReference(String refText) {
     AopMemberReferenceExpression reference =
       assertInstanceOf(parse("execution(* " + refText + "())"), PsiExecutionExpression.class).getMethodReference();
@@ -149,6 +150,7 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     return reference;
   }
 
+  @RequiredReadAction
   private AopReferenceExpression parsePointcutReference(String refText) {
     AopReferenceExpression reference =
       assertInstanceOf(parse(refText + "()"), PsiPointcutReferenceExpression.class).getReferenceExpression();
@@ -156,7 +158,8 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     AopPointcutExpressionFile psiFile = reference.getContainingFile();
     LiteFixture.setContext(psiFile, getJavaFacade().findClass("Object239"));
     psiFile.setAopModel(new MockAopModel(new AopAdvisedElementsSearcher(getPsiManager()) {
-      public boolean process(Processor<PsiClass> processor) {
+      @Override
+      public boolean test(Predicate<PsiClass> processor) {
         throw new UnsupportedOperationException("Method doProcess is not yet implemented");
       }
     }) {
@@ -168,6 +171,7 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     return reference;
   }
 
+  @RequiredReadAction
   public void testPointcutReferences() throws Throwable {
     assertNull(parsePointcutReference("nonExistentPointcut").resolve());
     AopReferenceExpression referenceExpression = parsePointcutReference("foo");
@@ -185,6 +189,7 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     assertNull(parsePointcutReference("xa.b.c.d").resolve());
   }
 
+  @RequiredReadAction
   public void testHandleElementRename() throws Throwable {
     AopMemberReferenceExpression methodRef = parseMethodReference("a.b.c.d");
     PsiElement psiElement = methodRef.getReferenceExpression().handleElementRename("e");
@@ -202,6 +207,7 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     assertEquals("e", methodRef.getText());
   }
 
+  @RequiredReadAction
   public void testParameter() throws Throwable {
     AopParameterList parameterList = ((PsiArgsExpression)parse("args(argName, nonArgName)")).getParameterList();
     PsiElement[] parameters = parameterList.getParameters();
@@ -210,7 +216,8 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     PsiFile file = parameterList.getContainingFile();
     LiteFixture.setContext(file, method.getModifierList().getAnnotations()[0].findAttributeValue("value"));
     ((AopPointcutExpressionFile)file).setAopModel(new LocalAopModel(null, method, new AopAdvisedElementsSearcher(getPsiManager()) {
-      public boolean process(Processor<PsiClass> processor) {
+      @Override
+      public boolean test(Predicate<PsiClass> processor) {
         throw new UnsupportedOperationException("Method doProcess is not yet implemented in " + getClass().getName());
       }
     }));
@@ -221,6 +228,7 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     return ((PsiJavaFile) PsiFileFactory.getInstance(getProject()).createFileFromText("a.java", text)).getClasses()[0];
   }
 
+  @RequiredReadAction
   public void testBindToElement() throws Throwable {
     assertBinds(getJavaFacade().findClass(CommonClassNames.JAVA_LANG_OBJECT).findMethodsByName("toString", true)[0], "toString");
     assertBinds(getJavaFacade().findClass("nonjava.nonlang.NonObject").findMethodsByName("toHell", true)[0], "nonjava.nonlang.NonObject.toHell");
@@ -266,10 +274,12 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     }, "fubar.xxx");
   }
 
+  @RequiredReadAction
   private void assertBinds(PsiElement bindTo, String expectedText) throws IncorrectOperationException {
     assertBinds("a.b.c.d", bindTo, expectedText);
   }
 
+  @RequiredReadAction
   private void assertBinds(String refText, PsiElement bindTo, String expectedText) throws IncorrectOperationException
   {
     AopMemberReferenceExpression reference =
@@ -298,50 +308,51 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     assertEmpty(expression.getReferences());
   }
 
+  @RequiredReadAction
   public void testInnerClassResolve() throws Throwable {
     assertResolves(parseMethodReference("Foo.toString").getReferenceExpression().getQualifier());
     assertResolves(parseMethodReference("Object239.toString").getReferenceExpression().getQualifier());
     assertResolves(parseMethodReference("Object239.Foo.toString").getReferenceExpression().getQualifier());
   }
 
+  @RequiredReadAction
   public void testMethodResolve() throws Throwable {
     String prefix = "nonjava.nonlang.NonObject.";
     String methodName = "to*";
     AopMemberReferenceExpression expression = parseMethodReference(prefix + methodName);
     PsiClass psiClass = assertInstanceOf(expression.getReferenceExpression().getQualifier().resolve(), PsiClass.class);
 
-    final AopReferenceExpression namePattern = expression.getReferenceExpression();
+    AopReferenceExpression namePattern = expression.getReferenceExpression();
     assertEquals(prefix + methodName, namePattern.getCanonicalText());
     assertEquals(TextRange.from(prefix.length(), methodName.length()), namePattern.getRangeInElement());
     assertEquals(namePattern, namePattern.getElement());
 
     List<PsiMethod> methods = Arrays.asList(psiClass.findMethodsByName("toHell", true)[0], psiClass.findMethodsByName("toHes", true)[0]);
 
-    assertUnorderedCollection(namePattern.multiResolve(true), ContainerUtil.map2Array(methods, Consumer.class, new Function<PsiMethod, Consumer>() {
-      public Consumer fun(final PsiMethod method) {
-        return new Consumer<ResolveResult>() {
-          public void consume(ResolveResult resolveResult) {
-            PsiElement element = resolveResult.getElement();
-            assertNotNull(element);
-            assertEquals(element, method);
-            assertTrue(namePattern.isReferenceTo(element));
-          }
-        };
-      }
-    }));
-    assertSameElements(psiClass.getAllMethods(), ContainerUtil.map2Array(namePattern.getVariants(), new Function<LookupElement, Object>() {
-      public Object fun(LookupElement item) {
-        return item.getObject();
-      }
-    }));
+    assertUnorderedCollection(
+      namePattern.multiResolve(true),
+      ContainerUtil.map2Array(
+        methods,
+        Consumer.class,
+        (Function<PsiMethod, Consumer>) method -> resolveResult -> {
+          PsiElement element = resolveResult.getElement();
+          assertNotNull(element);
+          assertEquals(element, method);
+          assertTrue(namePattern.isReferenceTo(element));
+        }
+      )
+    );
+    assertSameElements(psiClass.getAllMethods(), ContainerUtil.map2Array(namePattern.getVariants(), item -> item.getObject()));
   }
 
+  @RequiredReadAction
   public void testMethodConflicts() throws Throwable {
     AopMemberReferenceExpression expression = parseMethodReference("somePointcut");
     PsiClass innerClass = getJavaFacade().findClass("Object239").getInnerClasses()[0];
     LiteFixture.setContext(expression.getContainingFile(), innerClass);
     expression.getContainingFile().setAopModel(new LocalAopModel(new AopAdvisedElementsSearcher(getPsiManager()) {
-      public boolean process(Processor<PsiClass> processor) {
+      @Override
+      public boolean test(Predicate<PsiClass> processor) {
         throw new UnsupportedOperationException("Method doProcess is not yet implemented");
       }
     }));
@@ -349,12 +360,14 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     assertEquals(innerClass, assertInstanceOf(element, PsiMethod.class).getContainingClass());
   }
 
+  @RequiredReadAction
   public void testInheritedMethod() throws Throwable {
     AopMemberReferenceExpression expression = parseMethodReference("foobar.String239.intfMethod");
     PsiElement element = expression.getReferenceExpression().resolve();
     assertEquals(getJavaFacade().findClass("foobar.String239"), assertInstanceOf(element, PsiMethod.class).getContainingClass());
   }
 
+  @RequiredReadAction
   public void testPackageResolvesToMethod() throws Throwable {
     AopMemberReferenceExpression expression = parseMethodReference("foobar.String239.intfMethod");
     LiteFixture.setContext(expression.getContainingFile(), parseClass("class A { void foobar() {}}"));
@@ -363,6 +376,7 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     assertEquals(getJavaFacade().findClass("foobar.String239"), assertInstanceOf(element, PsiMethod.class).getContainingClass());
   }
 
+  @RequiredReadAction
   public void testTypeReference() throws Throwable {
     assertTypeReference("*", "java.lang.Object", true);
     assertTypeReference("*", "boolean", true);
@@ -394,6 +408,7 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     assertTypeReference("*..*..*", "com.intellij.String", true);
   }
 
+  @RequiredReadAction
   public void testPrimitiveTypeReferences() throws Throwable {
     for (String name : AopLexer.PRIMITIVE_TYPES.keySet()) {
       assertNoReferences(name);
@@ -402,6 +417,7 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     }
   }
 
+  @RequiredReadAction
   private void assertNoReferences(String text) {
     AopReferenceHolder aopReferenceHolder = parseTypeReference(text);
     assertEmpty(aopReferenceHolder.getReferences());
@@ -411,16 +427,19 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     }
   }
 
+  @RequiredReadAction
   private void assertTypeReference(String refText, String candidate, boolean suits) {
     assertEquals(PointcutMatchDegree.valueOf(suits), parseTypeReference(refText).accepts(new MockPsiClassType(candidate)));
   }
 
+  @RequiredReadAction
   private AopReferenceHolder parseTypeReference(String refText) {
     AopPointcutExpressionFile file =
       (AopPointcutExpressionFile)createLightFile(AopPointcutExpressionFileType.INSTANCE, "args(" + refText + ")");
     LiteFixture.setContext(file, createXmlFile("<a/>"));
     file.setAopModel(new LocalAopModel(new AopAdvisedElementsSearcher(getPsiManager()) {
-      public boolean process(Processor<PsiClass> processor) {
+      @Override
+      public boolean test(Predicate<PsiClass> processor) {
         throw new UnsupportedOperationException("Method doProcess is not yet implemented");
       }
     }));
@@ -431,8 +450,8 @@ public class AopReferencesTest extends JavaCodeInsightFixtureTestCase {
     return PsiFileFactory.getInstance(getProject()).createFileFromText("a.b", fileType, s);
   }
 
+  @RequiredReadAction
   private PsiPointcutExpression parse(@NonNls String code) {
     return ((AopPointcutExpressionFile)createLightFile(AopPointcutExpressionFileType.INSTANCE, code)).getPointcutExpression();
   }
-
 }

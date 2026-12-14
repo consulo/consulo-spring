@@ -4,9 +4,9 @@ import com.intellij.spring.impl.ide.SpringManager;
 import com.intellij.spring.impl.ide.facet.SpringFileSet;
 import com.intellij.spring.impl.ide.facet.XmlSpringFileSet;
 import com.intellij.spring.impl.ide.model.xml.beans.Beans;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.WriteAction;
-import consulo.application.util.function.Processor;
 import consulo.codeEditor.Editor;
 import consulo.dataContext.DataManager;
 import consulo.language.editor.DaemonCodeAnalyzer;
@@ -35,7 +35,7 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.popup.BaseListPopupStep;
 import consulo.ui.ex.popup.JBPopupFactory;
 import consulo.ui.ex.popup.PopupStep;
-import consulo.util.lang.ref.Ref;
+import consulo.util.lang.ref.SimpleReference;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.xml.dom.DomFileElement;
 import consulo.xml.dom.editor.DomElementAnnotationHolder;
@@ -43,6 +43,7 @@ import consulo.xml.dom.editor.DomElementAnnotationsManager;
 import jakarta.annotation.Nonnull;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -58,6 +59,7 @@ public class SpringExtensionInspection extends SpringBeanInspectionBase<SpringEx
     }
 
     @Override
+    @RequiredReadAction
     public void checkFileElement(
         DomFileElement<Beans> domFileElement,
         DomElementAnnotationHolder holder,
@@ -67,7 +69,7 @@ public class SpringExtensionInspection extends SpringBeanInspectionBase<SpringEx
         if (module == null) {
             return;
         }
-        final VirtualFile virtualFile = domFileElement.getFile().getVirtualFile();
+        VirtualFile virtualFile = domFileElement.getFile().getVirtualFile();
         if (virtualFile == null) {
             return;
         }
@@ -76,24 +78,21 @@ public class SpringExtensionInspection extends SpringBeanInspectionBase<SpringEx
             (!state.checkTestFiles && projectFileIndex.isInTestSourceContent(virtualFile))) {
             return;
         }
-        final Ref<SpringModuleExtension> moduleExtensionRef = new Ref<SpringModuleExtension>();
+        SimpleReference<SpringModuleExtension> moduleExtensionRef = new SimpleReference<>();
         boolean notFound = ModuleUtilCore.visitMeAndDependentModules(
             module,
-            new Processor<Module>() {
-                @Override
-                public boolean process(consulo.module.Module module) {
-                    SpringModuleExtension facet = SpringModuleExtension.getInstance(module);
-                    if (facet != null) {
-                        moduleExtensionRef.set(facet);
-                        Set<SpringFileSet> sets = SpringManager.getInstance(module.getProject()).getAllSets(facet);
-                        for (SpringFileSet fileSet : sets) {
-                            if (fileSet.hasFile(virtualFile)) {
-                                return false;
-                            }
+            thisModule -> {
+                SpringModuleExtension facet = SpringModuleExtension.getInstance(thisModule);
+                if (facet != null) {
+                    moduleExtensionRef.set(facet);
+                    Set<SpringFileSet> sets = SpringManager.getInstance(thisModule.getProject()).getAllSets(facet);
+                    for (SpringFileSet fileSet : sets) {
+                        if (fileSet.hasFile(virtualFile)) {
+                            return false;
                         }
                     }
-                    return true;
                 }
+                return true;
             }
         );
         if (!notFound) {
@@ -157,8 +156,8 @@ public class SpringExtensionInspection extends SpringBeanInspectionBase<SpringEx
                     addNewSet(myModule, sets);
                 }
                 else {
-                    final ArrayList<SpringFileSet> list = new ArrayList<SpringFileSet>(sets);
-                    final SpringFileSet newSet =
+                    List<SpringFileSet> list = new ArrayList<>(sets);
+                    SpringFileSet newSet =
                         new XmlSpringFileSet(SpringFileSet.getUniqueId(sets), SpringLocalize.filesetNew().get(), extension) {
                             @Override
                             public boolean isNew() {
@@ -178,9 +177,10 @@ public class SpringExtensionInspection extends SpringBeanInspectionBase<SpringEx
                                     editSet(myModule, sets, newSet);
                                 }
                                 else {
-                                    modifyExtensionOnce(myModule, springMutableModuleExtension -> {
-                                        selectedValue.addFile(myVirtualFile);
-                                    });
+                                    modifyExtensionOnce(
+                                        myModule,
+                                        springMutableModuleExtension -> selectedValue.addFile(myVirtualFile)
+                                    );
                                 }
                                 return super.onChosen(selectedValue, finalChoice);
                             }
@@ -218,6 +218,7 @@ public class SpringExtensionInspection extends SpringBeanInspectionBase<SpringEx
         }
 
         @Override
+        @RequiredUIAccess
         public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
             doFix(project);
             DomElementAnnotationsManager.getInstance(project).dropAnnotationsCache();
@@ -230,6 +231,7 @@ public class SpringExtensionInspection extends SpringBeanInspectionBase<SpringEx
         }
 
         @Override
+        @RequiredUIAccess
         public void applyFix(@Nonnull Project project, @Nonnull ProblemDescriptor descriptor) {
             doFix(project);
             DomElementAnnotationsManager.getInstance(project).dropAnnotationsCache();

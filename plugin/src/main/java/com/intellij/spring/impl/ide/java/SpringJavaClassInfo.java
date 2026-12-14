@@ -3,12 +3,10 @@ package com.intellij.spring.impl.ide.java;
 import com.intellij.java.language.psi.PsiClass;
 import com.intellij.spring.impl.ide.SpringManager;
 import com.intellij.spring.impl.ide.SpringModel;
-import com.intellij.spring.impl.ide.model.xml.DomSpringBean;
 import com.intellij.spring.impl.ide.model.xml.beans.*;
 import consulo.application.util.CachedValue;
 import consulo.application.util.CachedValueProvider;
 import consulo.application.util.CachedValuesManager;
-import consulo.application.util.function.Processor;
 import consulo.language.util.ModuleUtilCore;
 import consulo.module.Module;
 import consulo.project.Project;
@@ -17,6 +15,7 @@ import consulo.util.dataholder.Key;
 import consulo.xml.dom.DomManager;
 
 import jakarta.annotation.Nonnull;
+
 import java.util.*;
 
 /**
@@ -25,7 +24,6 @@ import java.util.*;
  * @author Dmitry Avdeev
  */
 public class SpringJavaClassInfo {
-
   private static final Key<SpringJavaClassInfo> KEY = new Key<SpringJavaClassInfo>("Spring Java Class Info");
 
   private final PsiClass myPsiClass;
@@ -33,52 +31,47 @@ public class SpringJavaClassInfo {
   private final CachedValue<MultiMap<String, SpringPropertyDefinition>> myProperties;
 
   private SpringJavaClassInfo(PsiClass psiClass) {
-
     myPsiClass = psiClass;
-    final Project project = psiClass.getProject();
+    Project project = psiClass.getProject();
 
-    myBeans = CachedValuesManager.getManager(project).createCachedValue(new CachedValueProvider<List<SpringBaseBeanPointer>>() {
-      public Result<List<SpringBaseBeanPointer>> compute() {
-        consulo.module.Module module = ModuleUtilCore.findModuleForPsiElement(myPsiClass);
+    myBeans = CachedValuesManager.getManager(project).createCachedValue(
+      () -> {
+        Module module = myPsiClass.getModule();
         if (module == null) {
           return null;
         }
-        final List<SpringBaseBeanPointer> result = new ArrayList<>();
-        ModuleUtilCore.visitMeAndDependentModules(module, new Processor<Module>() {
-          public boolean process(Module module) {
-            SpringModel model = SpringManager.getInstance(project).getCombinedModel(module);
-            if (model != null) {
-              result.addAll(model.findBeansByEffectivePsiClassWithInheritance(myPsiClass));
-              return true;
-            }
-            return true;
+        List<SpringBaseBeanPointer> result = new ArrayList<>();
+        ModuleUtilCore.visitMeAndDependentModules(module, thisModule -> {
+          SpringModel model = SpringManager.getInstance(project).getCombinedModel(thisModule);
+          if (model != null) {
+            result.addAll(model.findBeansByEffectivePsiClassWithInheritance(myPsiClass));
           }
+          return true;
         });
-        return new Result<>(result, DomManager.getDomManager(project));
-      }
-    }, false);
+        return new CachedValueProvider.Result<>(result, DomManager.getDomManager(project));
+      },
+      false
+    );
 
-    myProperties = CachedValuesManager.getManager(project).createCachedValue(new CachedValueProvider<MultiMap<String, SpringPropertyDefinition>>() {
-      public Result<MultiMap<String, SpringPropertyDefinition>> compute() {
+    myProperties = CachedValuesManager.getManager(project).createCachedValue(
+      () -> {
         List<SpringBaseBeanPointer> list = getMappedBeans();
         MultiMap<String, SpringPropertyDefinition> map = MultiMap.createConcurrent();
         for (SpringBaseBeanPointer beanPointer : list) {
-          if (beanPointer instanceof DomSpringBeanPointer domPointer) {
-            DomSpringBean bean = domPointer.getSpringBean();
-            if (bean instanceof SpringBean) {
-              List<SpringPropertyDefinition> properties = ((SpringBean)bean).getAllProperties();
-              for (SpringPropertyDefinition property : properties) {
-                String propertyName = property.getPropertyName();
-                if (propertyName != null) {
-                  map.putValue(propertyName, property);
-                }
+          if (beanPointer instanceof DomSpringBeanPointer domPointer
+              && domPointer.getSpringBean() instanceof SpringBean springBean) {
+            for (SpringPropertyDefinition property : springBean.getAllProperties()) {
+              String propertyName = property.getPropertyName();
+              if (propertyName != null) {
+                map.putValue(propertyName, property);
               }
             }
           }
         }
-        return new Result<>(map, DomManager.getDomManager(project));
-      }
-    }, false);
+        return new CachedValueProvider.Result<>(map, DomManager.getDomManager(project));
+      },
+      false
+    );
   }
 
   @Nonnull

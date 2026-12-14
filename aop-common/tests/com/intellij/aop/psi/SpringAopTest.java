@@ -6,15 +6,9 @@ package com.intellij.aop.psi;
 import com.intellij.aop.AopAdviceType;
 import com.intellij.aop.AopAdviceUtil;
 import com.intellij.aop.jam.AopConstants;
-import com.intellij.facet.FacetManager;
-import consulo.application.Result;
-import consulo.application.util.function.CommonProcessors;
-import consulo.application.util.function.Processor;
-import consulo.language.editor.WriteCommandAction;
-import com.intellij.psi.JavaPsiFacade;
-import com.intellij.psi.PsiClass;
-import com.intellij.psi.PsiMethod;
-import com.intellij.psi.xml.XmlFile;
+import com.intellij.java.language.psi.JavaPsiFacade;
+import com.intellij.java.language.psi.PsiClass;
+import com.intellij.java.language.psi.PsiMethod;
 import com.intellij.spring.SpringDomFileDescription;
 import com.intellij.spring.SpringModel;
 import com.intellij.spring.aop.SpringAdvisedElementsSearcher;
@@ -27,18 +21,17 @@ import com.intellij.spring.model.xml.aop.BasicAdvice;
 import com.intellij.spring.model.xml.aop.SpringAspect;
 import com.intellij.spring.model.xml.beans.Beans;
 import com.intellij.testFramework.fixtures.JavaCodeInsightFixtureTestCase;
-
-import java.util.function.Consumer;
-import consulo.language.util.IncorrectOperationException;
-import com.intellij.util.xml.DomFileElement;
-import com.intellij.util.xml.DomUtil;
-import com.intellij.util.xml.impl.DomFileElementImpl;
-import com.intellij.util.xml.impl.DomManagerImpl;
+import consulo.application.Result;
+import consulo.application.util.function.CommonProcessors;
+import consulo.language.editor.WriteCommandAction;
 import consulo.language.psi.PsiFileFactory;
-import org.jetbrains.annotations.NonNls;
+import consulo.language.util.IncorrectOperationException;
+import consulo.xml.dom.DomUtil;
+import consulo.xml.language.psi.XmlFile;
+import consulo.xml.util.xml.impl.DomManagerImpl;
 
 import java.util.Collections;
-import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * @author peter
@@ -99,11 +92,11 @@ public class SpringAopTest extends JavaCodeInsightFixtureTestCase {
                                         "void advice3(String ret) {}" +
                                         "}");
 
-    final PsiMethod objMethod = psiClass.getMethods()[0];
-    final PsiMethod strMethod = psiClass.getMethods()[1];
-    final PsiMethod advice1 = psiClass.getMethods()[2];
-    final PsiMethod advice2 = psiClass.getMethods()[3];
-    final PsiMethod advice3 = psiClass.getMethods()[4];
+    PsiMethod objMethod = psiClass.getMethods()[0];
+    PsiMethod strMethod = psiClass.getMethods()[1];
+    PsiMethod advice1 = psiClass.getMethods()[2];
+    PsiMethod advice2 = psiClass.getMethods()[3];
+    PsiMethod advice3 = psiClass.getMethods()[4];
 
     XmlFile file = (XmlFile)myFixture.addFileToProject("spring.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
                                  "<beans xmlns=\"http://www.springframework.org/schema/beans\"\n" +
@@ -127,36 +120,33 @@ public class SpringAopTest extends JavaCodeInsightFixtureTestCase {
     Beans beans = domManager.getFileElement(file, Beans.class).getRootElement();
     SpringAspect aspect = DomUtil.getChildrenOfType(beans, AopConfig.class).get(0).getAspects().get(0);
     List<AfterReturningAdvice> list = aspect.getAfterReturnings();
-    assertOrderedCollection(list, new Consumer<AfterReturningAdvice>() {
-      public void consume(AfterReturningAdvice advice) {
+    assertOrderedCollection(
+      list,
+      advice -> {
         assertNull(advice.getMethod().getValue());
         assertNull(advice.getReturning().getValue());
         assertEquals(PointcutMatchDegree.TRUE, AopAdviceUtil.accepts(advice, objMethod));
         assertEquals(PointcutMatchDegree.TRUE, AopAdviceUtil.accepts(advice, strMethod));
-      }
-    }, new Consumer<AfterReturningAdvice>() {
-      public void consume(AfterReturningAdvice advice) {
+      },
+      advice -> {
         assertEquals(advice1, advice.getMethod().getValue());
         assertNull(advice.getReturning().getValue());
         assertEquals(PointcutMatchDegree.TRUE, AopAdviceUtil.accepts(advice, objMethod));
         assertEquals(PointcutMatchDegree.TRUE, AopAdviceUtil.accepts(advice, strMethod));
-      }
-    }, new Consumer<AfterReturningAdvice>() {
-      public void consume(AfterReturningAdvice advice) {
+      },
+      advice -> {
         assertEquals(advice2, advice.getMethod().getValue());
         assertEquals(advice2.getParameterList().getParameters()[0], advice.getReturning().getValue());
         assertEquals(PointcutMatchDegree.TRUE, AopAdviceUtil.accepts(advice, objMethod));
         assertEquals(PointcutMatchDegree.TRUE, AopAdviceUtil.accepts(advice, strMethod));
-      }
-    }, new Consumer<AfterReturningAdvice>() {
-      public void consume(AfterReturningAdvice advice) {
+      },
+      advice -> {
         assertEquals(advice3, advice.getMethod().getValue());
         assertEquals(advice3.getParameterList().getParameters()[0], advice.getReturning().getValue());
         assertEquals(PointcutMatchDegree.FALSE, AopAdviceUtil.accepts(advice, objMethod));
         assertEquals(PointcutMatchDegree.TRUE, AopAdviceUtil.accepts(advice, strMethod));
       }
-    });
-
+    );
   }
 
   public void testSearcherMethodFiltering() throws Throwable {
@@ -174,7 +164,7 @@ public class SpringAopTest extends JavaCodeInsightFixtureTestCase {
     assertFalse(searcher.acceptsBoundMethod(parseMethod("final void foo() {}")));
   }
 
-  public PsiMethod parseMethod(@NonNls String text) throws IncorrectOperationException {
+  public PsiMethod parseMethod(String text) throws IncorrectOperationException {
     return JavaPsiFacade.getInstance(getProject()).getElementFactory().createClassFromText(text, null).getMethods()[0];
   }
 
@@ -199,8 +189,9 @@ public class SpringAopTest extends JavaCodeInsightFixtureTestCase {
 
   public void testSearcherProcessClasses() throws Throwable {
     SpringAdvisedElementsSearcher searcher = new SpringAdvisedElementsSearcher(getPsiManager(), Collections.<SpringModel>emptyList());
-    assertTrue(searcher.process(new Processor<PsiClass>() {
-      public boolean process(PsiClass psiClass) {
+    assertTrue(searcher.test(new Predicate<PsiClass>() {
+      @Override
+      public boolean test(PsiClass psiClass) {
         throw new UnsupportedOperationException("Method process is not yet implemented in " + getClass().getName());
       }
     }));
@@ -218,7 +209,7 @@ public class SpringAopTest extends JavaCodeInsightFixtureTestCase {
     PsiClass with_pointcut = myFixture.addClass("public class Foo { @" + AopConstants.POINTCUT_ANNO + " void foo(); }");
 
     /*registerExtension(ExtensionPointName.create("com.intellij.annotatedMembersSearch"), new QueryExecutor<PsiMember, AnnotatedMembersSearch.Parameters>(){
-      public boolean execute(final AnnotatedMembersSearch.Parameters queryParameters, final Processor<PsiMember> consumer) {
+      public boolean execute(AnnotatedMembersSearch.Parameters queryParameters, Predicate<PsiMember> consumer) {
         return consumer.process(with_pointcut.getMethods()[0]);
       }
     });*/
@@ -252,10 +243,8 @@ public class SpringAopTest extends JavaCodeInsightFixtureTestCase {
     */
 
     searcher = new SpringAdvisedElementsSearcher(getPsiManager(), SpringUtils.getNonEmptySpringModelsByFile(fileElement.getFile()));
-    CommonProcessors.CollectProcessor<PsiClass> processor = new CommonProcessors.CollectProcessor<PsiClass>();
-    searcher.process(processor);
+    CommonProcessors.CollectProcessor<PsiClass> processor = new CommonProcessors.CollectProcessor<>();
+    searcher.test(processor);
     assertSameElements(processor.getResults(), a, c, a.getSuperClass(), c.getSuperClass());
-
   }
-
 }
