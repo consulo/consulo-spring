@@ -1,26 +1,5 @@
 package com.intellij.spring.security.inspections;
 
-import com.intellij.codeHighlighting.HighlightDisplayLevel;
-import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer;
-import com.intellij.codeInsight.intention.IntentionAction;
-import com.intellij.codeInspection.LocalQuickFix;
-import com.intellij.codeInspection.ProblemDescriptor;
-import com.intellij.ide.DataManager;
-import com.intellij.javaee.model.xml.web.Filter;
-import com.intellij.javaee.model.xml.web.FilterMapping;
-import com.intellij.javaee.model.xml.web.WebApp;
-import com.intellij.javaee.web.facet.WebFacet;
-import com.intellij.lang.annotation.HighlightSeverity;
-import com.intellij.openapi.application.Result;
-import com.intellij.openapi.command.WriteCommandAction;
-import com.intellij.openapi.editor.Editor;
-import com.intellij.openapi.module.Module;
-import com.intellij.openapi.project.Project;
-import com.intellij.openapi.ui.popup.JBPopupFactory;
-import com.intellij.openapi.ui.popup.PopupStep;
-import com.intellij.openapi.ui.popup.util.BaseListPopupStep;
-import com.intellij.openapi.vfs.VirtualFile;
-import com.intellij.psi.PsiFile;
 import com.intellij.spring.SpringBundle;
 import com.intellij.spring.model.SpringUtils;
 import com.intellij.spring.model.highlighting.SpringBeanInspectionBase;
@@ -29,15 +8,6 @@ import com.intellij.spring.security.SpringSecurityBundle;
 import com.intellij.spring.security.constants.SpringSecurityClassesConstants;
 import com.intellij.spring.security.util.SpringSecurityUtil;
 import java.util.function.Function;
-import com.intellij.util.IncorrectOperationException;
-import com.intellij.util.Processor;
-import com.intellij.util.containers.ContainerUtil;
-import com.intellij.util.xml.DomFileElement;
-import com.intellij.util.xml.highlighting.DomElementAnnotationHolder;
-import com.intellij.util.xml.highlighting.DomElementAnnotationsManager;
-import org.jetbrains.annotations.Nls;
-import org.jetbrains.annotations.NonNls;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -65,8 +35,7 @@ public class SpringSecurityFiltersConfiguredInspection extends SpringBeanInspect
     if (SpringSecurityUtil.isSpringSecurityUsed(domFileElement)) {
       Collection<WebFacet> webFacets = WebFacet.getInstances(module);
       if (webFacets.size() > 0 && !SpringSecurityUtil.isFilterConfigured(webFacets)) {
-        holder
-          .createProblem(domFileElement, HighlightSeverity.WARNING, SpringSecurityBundle.message("spring.security.filter.not.configured"),
+        holder.createProblem(domFileElement, HighlightSeverity.WARNING, SpringSecurityBundle.message("spring.security.filter.not.configured"),
                          new AddSecurityFilterInWebXmlFix(module));
       }
     }
@@ -133,8 +102,8 @@ public class SpringSecurityFiltersConfiguredInspection extends SpringBeanInspect
     }
 
     protected void doFix(final Project project) {
-      Processor<WebApp> processor = new Processor<WebApp>() {
-        public boolean process(final WebApp webApp) {
+      Predicate<WebApp> processor = new Predicate<WebApp>() {
+        public boolean test(final WebApp webApp) {
           new WriteCommandAction<WebApp>(project) {
             @Override
             protected void run(Result<WebApp> webAppResult) throws Throwable {
@@ -153,11 +122,7 @@ public class SpringSecurityFiltersConfiguredInspection extends SpringBeanInspect
             }
 
             private String suggestFilterName(WebApp webApp) {
-              List<String> names = ContainerUtil.mapNotNull(webApp.getFilters(), new Function<Filter, String>() {
-                public String fun(Filter filter) {
-                  return filter.getFilterName().getStringValue();
-                }
-              });
+              List<String> names = ContainerUtil.mapNotNull(webApp.getFilters(), filter -> filter.getFilterName().getStringValue());
               String suggestedName = "filterChainProxy";
               String resultName = suggestedName;
               int index = 0;
@@ -174,11 +139,11 @@ public class SpringSecurityFiltersConfiguredInspection extends SpringBeanInspect
       processWebApp(processor);
     }
 
-    public void processWebApp(final Processor<WebApp> processor) {
+    public void processWebApp(final Predicate<WebApp> processor) {
       Collection<WebFacet> webFacets = WebFacet.getInstances(myModule);
       if (webFacets.size() == 0) return;
       if (webFacets.size() == 1) {
-        processor.process(webFacets.iterator().next().getRoot());
+        processor.test(webFacets.iterator().next().getRoot());
       }
       else {
         final ArrayList<WebFacet> list = new ArrayList<WebFacet>(webFacets);

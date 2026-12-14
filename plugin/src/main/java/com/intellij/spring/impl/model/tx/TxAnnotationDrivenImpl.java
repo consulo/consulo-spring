@@ -14,14 +14,14 @@ import com.intellij.java.language.psi.PsiMember;
 import com.intellij.java.language.psi.PsiMethod;
 import com.intellij.java.language.psi.util.InheritanceUtil;
 import com.intellij.spring.impl.ide.aop.SpringAdvisedElementsSearcher;
-import com.intellij.spring.impl.model.DomSpringBeanImpl;
 import com.intellij.spring.impl.ide.model.SpringUtils;
 import com.intellij.spring.impl.ide.model.xml.tx.AnnotationDriven;
-import consulo.application.util.function.Processor;
+import com.intellij.spring.impl.model.DomSpringBeanImpl;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.xml.dom.DomUtil;
+import jakarta.annotation.Nonnull;
 import org.jetbrains.annotations.NonNls;
 
-import jakarta.annotation.Nonnull;
 import java.util.Collections;
 import java.util.List;
 
@@ -32,10 +32,12 @@ public abstract class TxAnnotationDrivenImpl extends DomSpringBeanImpl implement
   @NonNls private static final String TRANSACTIONAL = "org.springframework.transaction.annotation.Transactional";
 
   @Nonnull
+  @Override
   public String getClassName() {
     return "org.springframework.transaction.interceptor.TransactionInterceptor";
   }
 
+  @Override
   public PointcutMatchDegree accepts(PsiMethod method) {
     if (!isTransactionallyAnnotated(method)) {
       PsiClass psiClass = method.getContainingClass();
@@ -50,14 +52,7 @@ public abstract class TxAnnotationDrivenImpl extends DomSpringBeanImpl implement
   }
 
   private static boolean hasAnnotatedInterface(PsiClass psiClass) {
-    return !InheritanceUtil.processSupers(psiClass, false, new Processor<PsiClass>() {
-      public boolean process(PsiClass psiClass) {
-        if (psiClass.isInterface() && isTransactionallyAnnotated(psiClass)) {
-          return false;
-        }
-        return true;
-      }
-    });
+    return !InheritanceUtil.processSupers(psiClass, false, thisClass -> !thisClass.isInterface() || !isTransactionallyAnnotated(thisClass));
   }
 
   private static boolean isTransactionallyAnnotated(PsiMember method) {
@@ -65,27 +60,34 @@ public abstract class TxAnnotationDrivenImpl extends DomSpringBeanImpl implement
   }
 
   @Nonnull
+  @Override
   public AopAdviceType getAdviceType() {
     return AopAdviceType.AROUND;
   }
 
+  @Override
   public PsiPointcutExpression getPointcutExpression() {
     return null;
   }
 
+  @Override
   public PsiClass getPsiClass() {
     return null;
   }
 
+  @Override
   public List<? extends AopIntroduction> getIntroductions() {
     return Collections.emptyList();
   }
 
+  @Override
   public List<? extends AopAdvice> getAdvices() {
     return Collections.singletonList(this);
   }
 
   @Nonnull
+  @Override
+  @RequiredReadAction
   public SpringAdvisedElementsSearcher getSearcher() {
     return new SpringAdvisedElementsSearcher(getPsiManager(), SpringUtils.getNonEmptySpringModelsByFile(DomUtil.getFile(this)));
   }
