@@ -1,5 +1,11 @@
 package com.intellij.spring.impl.ide.model.structure;
 
+import consulo.annotation.access.RequiredReadAction;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
 import com.intellij.java.impl.psi.impl.beanProperties.BeanProperty;
 import com.intellij.java.language.psi.PsiType;
 import com.intellij.spring.impl.ide.SpringIcons;
@@ -87,20 +93,17 @@ public class SpringInjectionTreeElement implements StructureViewTreeElement, Ite
     return new TreeElement[0];
   }
 
-  public void navigate(boolean requestFocus) {
-    DomElementNavigationProvider navigationProvider = DomElementsNavigationManager.getManager(myInjection.getManager().getProject())
-                                                                                        .getDomElementsNavigateProvider(
-                                                                                          DomElementsNavigationManager.DEFAULT_PROVIDER_NAME);
-
-    navigationProvider.navigate(myInjection, requestFocus);
+  @Override
+  public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+    return Navigatable.uiNavigation(request -> DomElementsNavigationManager.getManager(myInjection.getManager().getProject())
+      .getDomElementsNavigateProvider(DomElementsNavigationManager.DEFAULT_PROVIDER_NAME)
+      .navigate(myInjection, request.requestFocus()));
   }
 
-  public boolean canNavigate() {
-    return myInjection.isValid();
-  }
-
-  public boolean canNavigateToSource() {
-    return myInjection.isValid();
+  @Override
+  @RequiredReadAction
+  public NavigateOptions calcNavigateOptions() {
+    return NavigateOptions.of(myInjection.isValid());
   }
 
   public boolean isConstructorArg() {

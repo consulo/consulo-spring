@@ -3,6 +3,7 @@
  */
 package com.intellij.spring.impl.ide.model.highlighting;
 
+import consulo.navigation.NavigationRunner;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.util.IncorrectOperationException;
@@ -44,11 +45,14 @@ public class DefineAttributeQuickFix implements LocalQuickFix {
             }
             XmlAttribute attribute = tag.setAttribute(myAttrName, "", "");
 
-            OpenFileDescriptorFactory.getInstance(project)
-                .builder(tag.getContainingFile().getVirtualFile())
-                .offset(attribute.getValueElement().getTextRange().getStartOffset() + 1)
-                .build()
-                .navigate(true);
+            NavigationRunner.navigate(
+                project,
+                OpenFileDescriptorFactory.getInstance(project)
+                    .builder(tag.getContainingFile().getVirtualFile())
+                    .offset(attribute.getValueElement().getTextRange().getStartOffset() + 1)
+                    .build(),
+                true
+            );
         }
         catch (IncorrectOperationException e) {
             LOG.error(e);

@@ -1,5 +1,11 @@
 package com.intellij.spring.impl.ide.model.structure;
 
+import consulo.annotation.access.RequiredReadAction;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
 import com.intellij.java.language.psi.PsiClass;
 import com.intellij.spring.impl.ide.SpringIcons;
 import com.intellij.spring.impl.ide.factories.SpringFactoryBeansManager;
@@ -107,18 +113,19 @@ public class SpringBeanTreeElement implements StructureViewTreeElement, ItemPres
     return children.toArray(new SpringInjectionTreeElement[children.size()]);
   }
 
-  public void navigate(boolean requestFocus) {
-    if (myNavigationProvider != null) {
-      myNavigationProvider.navigate(myBean, requestFocus);
-    }
+  @Override
+  public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+    return Navigatable.uiNavigation(request -> {
+      if (myNavigationProvider != null) {
+        myNavigationProvider.navigate(myBean, request.requestFocus());
+      }
+    });
   }
 
-  public boolean canNavigate() {
-    return myBean.isValid() && myNavigationProvider != null && myNavigationProvider.canNavigate(myBean);
-  }
-
-  public boolean canNavigateToSource() {
-    return myBean.isValid() && myNavigationProvider != null && myNavigationProvider.canNavigate(myBean);
+  @Override
+  @RequiredReadAction
+  public NavigateOptions calcNavigateOptions() {
+    return NavigateOptions.of(myBean.isValid() && myNavigationProvider != null && myNavigationProvider.canNavigate(myBean));
   }
 
   public DomSpringBean getBean() {

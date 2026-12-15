@@ -263,29 +263,31 @@ public class SpringConstructorArgInspection extends SpringBeanInspectionBase {
             PsiParameter[] parameters = myCtor.getParameterList().getParameters();
             SpringModel model = SpringUtils.getSpringModel(mySpringBean);
             SpringTemplateBuilder builder = new SpringTemplateBuilder(project);
-            Editor editor = SpringTemplateBuilder.getEditor(descriptor);
-            SpringTemplateBuilder.preparePlace(editor, project, mySpringBean.addConstructorArg());
+            // the editor is not available at once, the template is started in own command when the file is opened
+            SpringTemplateBuilder.runInEditor(descriptor, editor -> {
+                SpringTemplateBuilder.preparePlace(editor, project, mySpringBean.addConstructorArg());
 
-            for (int i = 0; i < parameters.length; i++) {
-                PsiParameter parameter = parameters[i];
-                builder.addTextSegment("<constructor-arg");
+                for (int i = 0; i < parameters.length; i++) {
+                    PsiParameter parameter = parameters[i];
+                    builder.addTextSegment("<constructor-arg");
 
-                if (parameters.length > 1) {
-                    builder.addTextSegment(" index=\"" + i + "\"");
-                }
-                for (PsiMethod ctor : myAllCtors) {
-                    if (ctor == myCtor) {
-                        continue;
+                    if (parameters.length > 1) {
+                        builder.addTextSegment(" index=\"" + i + "\"");
                     }
-                    PsiParameter[] params = ctor.getParameterList().getParameters();
-                    if (params.length == parameters.length) {
-                        builder.addTextSegment(" type=\"" + parameters[i].getType().getCanonicalText() + "\"");
-                        break;
+                    for (PsiMethod ctor : myAllCtors) {
+                        if (ctor == myCtor) {
+                            continue;
+                        }
+                        PsiParameter[] params = ctor.getParameterList().getParameters();
+                        if (params.length == parameters.length) {
+                            builder.addTextSegment(" type=\"" + parameters[i].getType().getCanonicalText() + "\"");
+                            break;
+                        }
                     }
+                    builder.createValueAndClose(parameter.getType(), model, "constructor-arg");
                 }
-                builder.createValueAndClose(parameter.getType(), model, "constructor-arg");
-            }
-            builder.startTemplate(editor);
+                builder.startTemplate(editor);
+            });
         }
     }
 }

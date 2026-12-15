@@ -1,5 +1,10 @@
 package com.intellij.spring.impl.ide.model.structure;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
 import com.intellij.spring.impl.ide.SpringBundle;
 import com.intellij.spring.impl.ide.SpringManager;
 import com.intellij.spring.impl.ide.SpringModel;
@@ -90,17 +95,13 @@ public class SpringModelTreeElement implements StructureViewTreeElement, ItemPre
   }
 
   @Override
-  public void navigate(boolean requestFocus) {
+  public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+    return Navigatable.noNavigation();
   }
 
   @Override
-  public boolean canNavigate() {
-    return false;
-  }
-
-  @Override
-  public boolean canNavigateToSource() {
-    return false;
+  public NavigateOptions calcNavigateOptions() {
+    return NavigateOptions.NONE;
   }
 
   @Override

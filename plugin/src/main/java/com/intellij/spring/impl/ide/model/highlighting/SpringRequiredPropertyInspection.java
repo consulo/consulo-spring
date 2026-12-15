@@ -87,9 +87,12 @@ public class SpringRequiredPropertyInspection extends SpringBeanInspectionBase {
                             if (!ReadonlyStatusHandler.getInstance(project)
                                 .ensureFilesWritable(descriptor.getPsiElement().getContainingFile().getVirtualFile())
                                 .hasReadonlyFiles()) {
-                                Editor editor = SpringTemplateBuilder.getEditor(descriptor);
-                                SpringPropertiesGenerateProvider.doGenerate(editor, springBean, project,
-                                    missingMethods.toArray(new PsiMethod[missingMethods.size()])
+                                // the editor is not available at once, the properties are generated when the file is opened
+                                SpringTemplateBuilder.runInEditor(
+                                    descriptor,
+                                    editor -> SpringPropertiesGenerateProvider.doGenerate(editor, springBean, project,
+                                        missingMethods.toArray(new PsiMethod[missingMethods.size()])
+                                    )
                                 );
                             }
                         }

@@ -3,6 +3,7 @@
  */
 package com.intellij.aop.jam;
 
+import consulo.navigation.NavigationRunner;
 import com.intellij.aop.*;
 import com.intellij.aop.psi.AopPointcutExpressionFile;
 import com.intellij.aop.psi.AopPointcutExpressionLanguage;
@@ -201,7 +202,7 @@ public class AopLanguageInjector implements ConcatenationAwareInjector {
                    .findDeclaredAttributeValue(AopConstants.DEFAULT_IMPL_PARAM);
           int offset = value.getTextRange().getStartOffset();
           value.delete();
-          OpenFileDescriptorFactory.getInstance(project).builder(virtualFile).offset(offset).build().navigate(true);
+          NavigationRunner.navigate(project, OpenFileDescriptorFactory.getInstance(project).builder(virtualFile).offset(offset).build(), true);
         }
 
         @Override

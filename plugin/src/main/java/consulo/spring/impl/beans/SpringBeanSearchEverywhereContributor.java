@@ -1,5 +1,6 @@
 package consulo.spring.impl.beans;
 
+import consulo.navigation.NavigationRunner;
 import consulo.application.Application;
 import consulo.application.ReadAction;
 import consulo.application.progress.ProgressIndicator;
@@ -112,8 +113,8 @@ public class SpringBeanSearchEverywhereContributor implements SearchEverywhereCo
             .inSmartMode(myProject)
             .expireWith(myProject)
             .finishOnUiThread(Application::getDefaultModalityState, navigatable -> {
-                if (navigatable != null && navigatable.canNavigate()) {
-                    navigatable.navigate(true);
+                if (navigatable != null) {
+                    NavigationRunner.navigate(myProject, navigatable, true);
                 }
             })
             .submitDefault();

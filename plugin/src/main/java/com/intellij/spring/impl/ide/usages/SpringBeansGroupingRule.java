@@ -1,5 +1,10 @@
 package com.intellij.spring.impl.ide.usages;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
 import com.intellij.spring.impl.ide.SpringBundle;
 import com.intellij.spring.impl.ide.SpringManager;
 import com.intellij.spring.impl.ide.model.SpringUtils;
@@ -125,20 +130,17 @@ public class SpringBeansGroupingRule implements UsageGroupingRule {
         }
 
         @Override
-        public void navigate(boolean focus) throws UnsupportedOperationException {
-            if (canNavigate()) {
-                SpringUtils.navigate(myBean);
-            }
+        public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+            return Navigatable.uiNavigation(request -> {
+                if (isValid()) {
+                    SpringUtils.navigate(myBean);
+                }
+            });
         }
 
         @Override
-        public boolean canNavigate() {
-            return isValid();
-        }
-
-        @Override
-        public boolean canNavigateToSource() {
-            return canNavigate();
+        public NavigateOptions calcNavigateOptions() {
+            return NavigateOptions.of(isValid());
         }
 
         @Override

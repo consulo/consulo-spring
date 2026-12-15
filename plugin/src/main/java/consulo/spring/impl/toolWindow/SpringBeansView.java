@@ -1,5 +1,10 @@
 package consulo.spring.impl.toolWindow;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.NavigationRunner;
 import consulo.application.Application;
 import consulo.application.ReadAction;
 import consulo.component.messagebus.MessageBusConnection;
@@ -566,8 +571,8 @@ public final class SpringBeansView implements Disposable, UiDataProvider {
             .inSmartMode(myProject)
             .expireWith(this)
             .finishOnUiThread(Application::getDefaultModalityState, navigatable -> {
-                if (navigatable != null && navigatable.canNavigate()) {
-                    navigatable.navigate(requestFocus);
+                if (navigatable != null) {
+                    NavigationRunner.navigate(myProject, navigatable, requestFocus);
                 }
             })
             .submitDefault();
@@ -613,20 +618,15 @@ public final class SpringBeansView implements Disposable, UiDataProvider {
         }
 
         @Override
-        @RequiredUIAccess
-        public void navigate(boolean requestFocus) {
-            SpringBeansView.this.navigate(myValue, requestFocus);
+        public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+            return Navigatable.uiNavigation(request -> SpringBeansView.this.navigate(myValue, request.requestFocus()));
         }
 
         @Override
-        public boolean canNavigate() {
-            return true;
+        public NavigateOptions calcNavigateOptions() {
+            return NavigateOptions.SOURCE;
         }
 
-        @Override
-        public boolean canNavigateToSource() {
-            return true;
-        }
     }
 
     private final class RefreshAction extends DumbAwareAction {

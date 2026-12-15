@@ -4,6 +4,10 @@
 
 package com.intellij.spring.impl.ide.model.actions.generate;
 
+import consulo.language.psi.PsiElement;
+import consulo.ui.annotation.RequiredUIAccess;
+import java.util.function.Consumer;
+import com.intellij.java.impl.codeInsight.CodeInsightUtil;
 import com.intellij.java.language.psi.CommonClassNames;
 import com.intellij.java.language.psi.PsiArrayType;
 import com.intellij.java.language.psi.PsiClassType;
@@ -172,15 +176,22 @@ public class SpringTemplateBuilder {
     editor.getCaretModel().moveToOffset(offset);
   }
 
-  public static Editor getEditor(ProblemDescriptor descriptor) {
-    PsiFile psiFile = descriptor.getPsiElement().getContainingFile();
+  /**
+   * Opens the editor of the problem file; when it is opened, runs the action with it in a command of its own, under
+   * write action. The action is not run when the editor cannot be opened, or the element did not live till then.
+   */
+  @RequiredUIAccess
+  public static void runInEditor(ProblemDescriptor descriptor, Consumer<Editor> action) {
+    PsiElement element = descriptor.getPsiElement();
+    PsiFile psiFile = element.getContainingFile();
     Project project = psiFile.getProject();
     VirtualFile virtualFile = psiFile.getVirtualFile();
     assert virtualFile != null;
-    Editor editor = FileEditorManager.getInstance(project)
-                                           .openTextEditor(OpenFileDescriptorFactory.getInstance(project).builder(virtualFile).build(),
-                                                           false);
-    assert editor != null;
-    return editor;
+    CodeInsightUtil.runInEditor(
+      project,
+      element,
+      FileEditorManager.getInstance(project).openTextEditorAsync(OpenFileDescriptorFactory.getInstance(project).builder(virtualFile).build(), false),
+      action
+    );
   }
 }
