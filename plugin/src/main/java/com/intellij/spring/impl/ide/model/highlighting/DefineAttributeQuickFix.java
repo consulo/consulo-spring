@@ -6,6 +6,7 @@ package com.intellij.spring.impl.ide.model.highlighting;
 import consulo.navigation.NavigationRunner;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
@@ -57,5 +58,11 @@ public class DefineAttributeQuickFix implements LocalQuickFix {
         catch (IncorrectOperationException e) {
             LOG.error(e);
         }
+    }
+
+    @Nonnull
+    @Override
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull ProblemDescriptor previewDescriptor) {
+        return IntentionPreviewInfo.EMPTY;
     }
 }

@@ -5,10 +5,12 @@ import com.intellij.spring.impl.ide.model.xml.beans.SpringBean;
 import com.intellij.spring.impl.ide.model.xml.beans.SpringProperty;
 import com.intellij.xml.XmlNamespaceHelper;
 import com.intellij.xml.util.XmlUtil;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.codeEditor.Editor;
 import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.IntentionMetaData;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
@@ -80,6 +82,17 @@ public class UsePNamespaceIntention implements IntentionAction {
                 tag.collapseIfEmpty();
             }
         }
+    }
+
+    @Nonnull
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        // the schema is updated only after a confirmation in a dialog
+        if (SpringUpdateSchemaIntention.isUpdateNeeded((XmlFile) psiFile)) {
+            return IntentionPreviewInfo.EMPTY;
+        }
+        return IntentionAction.super.generatePreview(project, editor, psiFile);
     }
 
     public boolean startInWriteAction() {

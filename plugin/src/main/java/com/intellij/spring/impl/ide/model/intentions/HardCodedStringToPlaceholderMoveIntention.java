@@ -14,6 +14,7 @@ import consulo.annotation.component.ExtensionImpl;
 import consulo.codeEditor.Editor;
 import consulo.java.properties.impl.i18n.JavaCreatePropertyFix;
 import consulo.language.editor.intention.IntentionMetaData;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.refactoring.rename.SuggestedNameInfo;
 import consulo.language.psi.PsiCompiledElement;
 import consulo.language.psi.PsiFile;
@@ -97,6 +98,12 @@ public class HardCodedStringToPlaceholderMoveIntention extends JavaCreatePropert
 
             domElement.setStringValue(pair.first + createdKey + pair.second);
         }
+    }
+
+    @Nonnull
+    @Override
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        return IntentionPreviewInfo.EMPTY;
     }
 
     @Nonnull

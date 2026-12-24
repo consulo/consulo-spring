@@ -11,6 +11,7 @@ import consulo.language.editor.completion.lookup.LookupElement;
 import consulo.language.editor.completion.lookup.LookupElementBuilder;
 import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.IntentionMetaData;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.template.*;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
@@ -55,6 +56,12 @@ public class SpringIntroduceBeanIntention implements IntentionAction {
     public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
         SpringBean springBean = SpringUtils.getSpringBeanForCurrentCaretPosition(editor, file);
         moveToTheTopLevel(project, editor, springBean);
+    }
+
+    @Nonnull
+    @Override
+    public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull Editor editor, @Nonnull PsiFile psiFile) {
+        return IntentionPreviewInfo.EMPTY;
     }
 
     public static void moveToTheTopLevel(Project project, Editor editor, SpringBean springBean) {
